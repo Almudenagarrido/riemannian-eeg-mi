@@ -1,0 +1,316 @@
+% Section 3: neural networks on SPD manifolds (SPDNet, state of the art, implementation).
+% Needs: amsmath, amssymb, booktabs, xcolor, natbib (author-year). Same conventions as
+% data_baseline.tex and spdnet_results.tex. Everything marked with \pending{...} (red text) must be
+% resolved when merging with the rest of the report.
+%
+% Cross-references to other parts: sec:data, sec:baseline, eq:cov, eq:virtual_power (data_baseline.tex);
+% sec:spdnet, sec:spdnet_results, tab:spdnet_hparams, eq:ablation (spdnet_results.tex).
+% References: spdnet_theory.bib only holds the entries that are not already in data_baseline.bib or
+% spdnet_results.bib.
+
+\providecommand{\pending}[1]{\textcolor{red}{#1}}
+
+% \pending{Section number and level to be checked when merging (here: section 3).}
+\section{Neural networks on SPD manifolds}
+\label{sec:spd_networks}
+
+Each trial is summarised by its spatial covariance matrix $C \in \mathcal{S}^{++}_{22}$ (Eq.~\ref{eq:cov}), and the set $\mathcal{S}^{++}_n$ of symmetric positive definite (SPD) matrices is a Riemannian manifold with its own notions of distance, geodesic and mean \pending{(Section~2)}. This section explains how to build a neural network whose layers take and return SPD matrices, so that every intermediate representation stays on the manifold. We focus on SPDNet \citep{huang2017}, the reference architecture of this family. Section~\ref{sec:spd_motivation} motivates it, Section~\ref{sec:spdnet_model} describes its layers, how their gradients are computed and how their weights are optimised, Section~\ref{sec:spd_sota} reviews its extensions, in particular for motor imagery, and Section~\ref{sec:spd_impl} describes existing implementations and ours. The configuration used in the experiments and the training protocol are described in Section~\ref{sec:spdnet}.
+
+\paragraph{Notation.}
+$\mathcal{S}_n$ denotes the symmetric $n \times n$ matrices and $\mathcal{S}^{++}_n$ the SPD ones. For $X \in \mathcal{S}_n$ we write its eigendecomposition $X = U \Lambda U^\top$, with $U$ orthogonal (eigenvectors in its columns) and $\Lambda = \operatorname{diag}(\lambda_1, \dots, \lambda_n)$. We write $\operatorname{sym}(A) = \tfrac12 (A + A^\top)$, $\circ$ for the element-wise (Hadamard) product, $\langle A, B \rangle = \operatorname{tr}(A^\top B)$ for the Frobenius inner product, and
+\begin{equation}
+  \delta(A, B) = \big\lVert \log\big(A^{-1/2} B A^{-1/2}\big) \big\rVert_F
+  \label{eq:airm}
+\end{equation}
+for the affine-invariant Riemannian distance (AIRM). Functions of a symmetric matrix, such as $\log X$, $\exp X$ or $X^{1/2}$, act on its eigenvalues, $f(X) = U \operatorname{diag}(f(\lambda_1), \dots, f(\lambda_n))\, U^\top$, not on its entries.
+
+% =====================================================================================
+\subsection{Motivation}
+\label{sec:spd_motivation}
+
+\paragraph{From fixed to learned representations.}
+The classical Riemannian methods \pending{(Section~4.4)} respect the geometry of $\mathcal{S}^{++}_n$, but they work on the covariance of the 22 electrodes as it is: they do not learn which combinations of electrodes matter. CSP does learn spatial filters (Section~\ref{sec:baseline}), but with an indirect criterion, the power ratio between two classes, and after averaging the covariance matrices with the arithmetic mean, which ignores the geometry. A neural network on the manifold aims to combine the three ingredients: to \emph{learn} spatial transformations, as CSP does, to \emph{respect the geometry}, as the Riemannian methods do, and to \emph{stack} several such transformations trained end to end on the classification loss.
+
+\paragraph{Why not a Euclidean network.}
+The obvious alternative is to vectorise $C$ (253 distinct entries for $n = 22$) and train a conventional network. This has three problems:
+\begin{enumerate}
+  \item \emph{It ignores the geometry.} Powers are naturally compared by ratios, which is what $\delta$ measures. Consider a trial with two virtual electrodes, one weak and one strong, $A = \operatorname{diag}(0.01, 100)$. Multiplying the power of the weak one by 100 gives $B = \operatorname{diag}(1, 100)$, and increasing the strong one by 1\,\% gives $C = \operatorname{diag}(0.01, 101)$. The first is a large change and the second a negligible one, and the AIRM agrees: $\delta(A, B) = \log 100 \approx 4.61$ and $\delta(A, C) = \log 1.01 \approx 0.01$. The Euclidean distance says the opposite, $\lVert A - B \rVert_F = 0.99 < \lVert A - C \rVert_F = 1$: it is dominated by the strong directions and almost blind to the weak ones, where an ERD can show up. A Euclidean network would have to learn this structure from the data, with only 288 training trials per subject.
+  \item \emph{Its layers do not preserve positivity.} A layer $x \mapsto Ax + b$ can produce matrices with negative eigenvalues, that is, a negative power for some virtual electrode (Eq.~\ref{eq:virtual_power}). For instance, two electrodes with unit power and covariance 0.5 have $C = \left(\begin{smallmatrix} 1 & 0.5 \\ 0.5 & 1 \end{smallmatrix}\right)$, with eigenvalues 1.5 and 0.5. A layer that only multiplies the off-diagonal entry by 3, a perfectly valid linear map, gives $\left(\begin{smallmatrix} 1 & 1.5 \\ 1.5 & 1 \end{smallmatrix}\right)$, with eigenvalues 2.5 and $-0.5$: a correlation of 1.5 between the two electrodes, which is impossible, and a power of $-0.5$ for the virtual electrode $w = (1, -1)/\sqrt{2}$. The intermediate representations are no longer covariance matrices and lose their physical meaning.
+  \item \emph{It loses the invariances of the manifold.} The AIRM satisfies $\delta(A C_1 A^\top, A C_2 A^\top) = \delta(C_1, C_2)$ for every invertible $A$, so a change in how the sources mix into the electrodes, $x \mapsto Ax$, leaves all the distances between trials unchanged. Euclidean distances between covariance matrices do not have this property. For instance, take two trials $C_1 = \operatorname{diag}(1, 1)$ and $C_2 = \operatorname{diag}(2, 1)$, and suppose that on another day the impedance of the first electrode changes so that it records twice the amplitude, $A = \operatorname{diag}(2, 1)$. The trials become $\operatorname{diag}(4, 1)$ and $\operatorname{diag}(8, 1)$: their Euclidean distance grows from 1 to 4, while their AIRM distance stays $\log 2 \approx 0.69$, since the ratio between their powers has not changed.
+\end{enumerate}
+
+\paragraph{Requirements.}
+Each layer of the network must therefore be a differentiable map
+\begin{equation}
+  f_k : \mathcal{S}^{++}_{n_{k-1}} \to \mathcal{S}^{++}_{n_k},
+  \label{eq:spd_layer}
+\end{equation}
+and only the last stage should leave the manifold for a vector space, where an ordinary classifier can be used.
+
+% =====================================================================================
+\subsection{SPDNet}
+\label{sec:spdnet_model}
+
+\subsubsection{Architecture}
+\label{sec:spdnet_arch}
+
+SPDNet defines three types of layer, which play the roles of the linear layers, the activations and the flattening of a conventional network (Table~\ref{tab:spdnet_analogy}). A network with $L$ blocks maps a covariance matrix to class probabilities as
+\begin{equation}
+  C \xrightarrow{\text{BiMap}} W_1^\top C\, W_1 \xrightarrow{\text{ReEig}} \cdots
+  \xrightarrow{\text{BiMap, ReEig}} X_L
+  \xrightarrow{\text{LogEig}} \log X_L
+  \xrightarrow{\operatorname{vec}} \mathbb{R}^{n_L(n_L+1)/2}
+  \xrightarrow{\text{linear, softmax}} p(y \mid C).
+  \label{eq:spdnet_general}
+\end{equation}
+The configuration used in this project, with two blocks of sizes 16 and 8, is given in Eq.~\ref{eq:spdnet}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Correspondence between the layers of a conventional network and those of SPDNet.}
+  \label{tab:spdnet_analogy}
+  \small
+  \begin{tabular}{p{0.25\linewidth}p{0.36\linewidth}p{0.29\linewidth}}
+    \toprule
+    Conventional network & SPDNet & Property preserved \\
+    \midrule
+    Linear layer $Wx$ & BiMap, $W^\top X W$ & Output is SPD \\
+    ReLU, $\max(0, x)$ & ReEig, $\max(\varepsilon, \lambda)$ on the eigenvalues & Output is SPD \\
+    Flatten & LogEig, $\log X$, and vectorisation & Distances in the tangent space \\
+    Dense layer and softmax & Same & --- \\
+    Gradient descent & Gradient descent on the Stiefel manifold & $W^\top W = I$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsubsection{BiMap: bilinear mapping}
+\label{sec:bimap}
+
+The bilinear mapping layer is
+\begin{equation}
+  f_{\text{BiMap}}(X) = W^\top X\, W, \qquad W \in \mathbb{R}^{n_{\text{in}} \times n_{\text{out}}},\quad n_{\text{out}} \le n_{\text{in}}.
+  \label{eq:bimap}
+\end{equation}
+
+\paragraph{It preserves positivity.}
+For any $v \neq 0$,
+\begin{equation}
+  v^\top (W^\top X W)\, v = (Wv)^\top X\, (Wv) > 0 \quad \text{whenever } Wv \neq 0,
+  \label{eq:bimap_spd}
+\end{equation}
+that is, whenever $W$ has full column rank. With $n_{\text{out}} < n_{\text{in}}$ the layer also reduces the dimension.
+
+\paragraph{Stiefel constraint.}
+SPDNet requires the columns of $W$ to be orthonormal,
+\begin{equation}
+  W \in \mathrm{St}(n_{\text{in}}, n_{\text{out}}) = \{ W \in \mathbb{R}^{n_{\text{in}} \times n_{\text{out}}} : W^\top W = I \},
+  \label{eq:stiefel}
+\end{equation}
+the Stiefel manifold. This has three consequences:
+\begin{itemize}
+  \item \emph{Full rank throughout training.} Since $\lVert Wv \rVert^2 = v^\top W^\top W v = \lVert v \rVert^2$, $W$ never maps a non-zero vector to zero, so Eq.~\ref{eq:bimap_spd} holds after every update, not only at initialisation.
+  \item \emph{No redundant scale.} Replacing $W$ by $aW$ multiplies the output by $a^2$, which after LogEig adds the same matrix $2 \log a \cdot I$ to every trial. It does not help to separate trials, and its effect on the classifier can be absorbed by the bias of the linear layer, but without the constraint the optimiser could shrink or inflate $W$ freely, pushing the eigenvalues towards zero or making the threshold of ReEig meaningless.
+  \item \emph{Non-redundant filters.} Orthogonal columns cannot coincide or become nearly parallel, which would produce a singular or badly conditioned output. Note that orthogonal filters ($W^\top W = I$), a condition on the weights, do not produce uncorrelated outputs, a condition on the data that would require $W^\top X W$ to be diagonal. For instance, for two correlated electrodes with $X = \left(\begin{smallmatrix} 2 & 1 \\ 1 & 2 \end{smallmatrix}\right)$, the orthogonal filters $W = I$, which simply keep each electrode, give $W^\top X W = X$, whose outputs are still correlated. Only the eigenvectors of $X$, $w_1 = (1, 1)/\sqrt{2}$ and $w_2 = (1, -1)/\sqrt{2}$, which are also orthogonal, give uncorrelated outputs, $\operatorname{diag}(3, 1)$. CSP chooses filters of this kind and then keeps only the diagonal. SPDNet does not force the outputs to be uncorrelated: their correlations are kept in the off-diagonal entries and passed on to the next layer.
+\end{itemize}
+In SPDNet, therefore, not only the data but also the weights live on a manifold, and they are optimised accordingly (Section~\ref{sec:stiefel_opt}).
+
+\paragraph{Interpretation.}
+Each column $w_j$ of $W$ is a spatial filter that combines the electrodes into a virtual electrode $s_j(t) = w_j^\top x(t)$. Since the power of any such combination is $w^\top C w$ (Eq.~\ref{eq:virtual_power}), the output $W^\top C\, W$ is the covariance matrix of the virtual electrodes: its diagonal holds their powers and the rest their covariances.
+
+\subsubsection{ReEig: eigenvalue rectification}
+\label{sec:reeig}
+
+\paragraph{Need for a non-linearity.}
+Two consecutive BiMap layers are equivalent to a single one, since $W_2^\top (W_1^\top X W_1) W_2 = (W_1 W_2)^\top X (W_1 W_2)$, and $W_1 W_2$ is again on a Stiefel manifold. Without a non-linearity, depth adds no capacity.
+
+\paragraph{Why not an element-wise function.}
+Applying a ReLU to each entry of the matrix does not preserve positivity in general: there are $5 \times 5$ SPD matrices, for instance with eigenvalues $0.1, 0.1, 0.1, 12.1, 20.1$, whose element-wise ReLU has an eigenvalue of $-1.11$. Moreover, the entries depend on the basis, that is, on which electrodes are used as axes, while the physical information of a covariance matrix lies in its principal directions (eigenvectors) and in the power along them (eigenvalues).
+
+\paragraph{Definition.}
+ReEig rectifies the eigenvalues:
+\begin{equation}
+  f_{\text{ReEig}}(X) = U \max(\varepsilon I, \Lambda)\, U^\top, \qquad \varepsilon > 0,
+  \label{eq:reeig}
+\end{equation}
+where the maximum is taken entry by entry on the diagonal. Eigenvalues above $\varepsilon$ are unchanged, those below are raised to $\varepsilon$, and the eigenvectors are kept. It is the matrix analogue of the ReLU, with a threshold $\varepsilon > 0$ instead of 0, so that the output is strictly positive definite. It introduces a non-linearity (a kink at $\lambda = \varepsilon$) and imposes a power floor: directions with negligible power, dominated by noise, are all set to $\varepsilon$, which also keeps the matrices away from the boundary of the manifold, where the logarithm of LogEig diverges.
+
+\paragraph{When does ReEig act?}
+The threshold $\varepsilon$ is only meaningful relative to the scale of the data, which is why the input matrices must be normalised or re-centred (Section~\ref{sec:spdnet}). Moreover, when $W$ has orthonormal columns, the eigenvalues of $W^\top X W$ lie between the smallest and the largest eigenvalues of $X$ (Poincaré separation theorem; \citealp{bhatia1997}). A BiMap layer therefore cannot create eigenvalues below those of its input, and ReEig only acts on directions in which the input itself has little power. Section~\ref{sec:spdnet_results} measures how often this happens in practice.
+
+\subsubsection{LogEig: map to the tangent space}
+\label{sec:logeig}
+
+The last SPD layer is
+\begin{equation}
+  f_{\text{LogEig}}(X) = \log X = U \log(\Lambda)\, U^\top.
+  \label{eq:logeig}
+\end{equation}
+The matrix logarithm maps $\mathcal{S}^{++}_n$ one-to-one onto the vector space $\mathcal{S}_n$: eigenvalues in $(0, 1)$ become negative, and the boundary of the manifold ($\lambda \to 0$) is sent to $-\infty$. In $\mathcal{S}_n$ matrices can be added, subtracted and scaled without restrictions, and the inverse map, $\exp$, always returns an SPD matrix. The logarithm also turns ratios of powers into differences: a direction whose power is multiplied by a factor $a$, as in an ERD, has its log-eigenvalue shifted by $\log a$ regardless of its initial value, which is the kind of change a linear classifier can detect.
+
+\paragraph{Geometric interpretation.}
+The tangent space of $\mathcal{S}^{++}_n$ at any point is $\mathcal{S}_n$. Under the AIRM, the geodesics starting at the identity are $\gamma(t) = \exp(tS)$, $S \in \mathcal{S}_n$, the matrix analogue of changing the power of each principal direction at a constant relative rate. Reaching $X$ at $t = 1$ requires $S = \log X$, so $\log X$ is the tangent vector at $I$ that points towards $X$, and its length is exactly the geodesic distance:
+\begin{equation}
+  \lVert \log X \rVert_F = \delta(I, X).
+  \label{eq:log_distance}
+\end{equation}
+LogEig is thus the Riemannian logarithm map at the identity, $\operatorname{Log}_I$: it unfolds the manifold onto its tangent plane at $I$, like an azimuthal equidistant map projection, which preserves distances from the centre exactly. Between two other points, $\lVert \log A - \log B \rVert_F$ is the Log-Euclidean distance \citep{arsigny2006}, which approximates the AIRM, the better the closer the data are to $I$.
+
+\paragraph{Relation to the tangent space classifier.}
+The classical tangent space method maps each trial at the Riemannian mean $M$ of the data, $\log(M^{-1/2} C M^{-1/2})$ \citep{barachant2012}. By affine invariance, the congruence by $M^{-1/2}$ (a whitening) moves $M$ to $I$ without changing any distance, so mapping at $M$ is equivalent to re-centring at the identity and mapping at $I$. SPDNet always maps at $I$, which is why its inputs are re-centred at the identity before training (Section~\ref{sec:spdnet}). In that case, an SPDNet without BiMap and ReEig layers reduces exactly to the tangent space classifier with a logistic regression.
+
+\paragraph{Vectorisation.}
+The matrix $S = \log X_L \in \mathcal{S}_n$ is turned into a vector with its upper triangle, multiplying the off-diagonal entries by $\sqrt{2}$:
+\begin{equation}
+  \operatorname{vec}(S) = \big(S_{11}, \sqrt2\, S_{12}, \dots, \sqrt2\, S_{1n}, S_{22}, \sqrt2\, S_{23}, \dots, S_{nn}\big) \in \mathbb{R}^{n(n+1)/2}.
+  \label{eq:vec}
+\end{equation}
+Each off-diagonal entry appears twice in the matrix, so the factor $\sqrt{2}$ makes $\lVert \operatorname{vec}(S) \rVert_2 = \lVert S \rVert_F$: the vectorisation is an isometry and preserves the distances of the tangent space.
+
+\subsubsection{Backpropagation through eigenvalues}
+\label{sec:eig_backprop}
+
+ReEig and LogEig, as well as the square root, inverse square root and exponential used by the Riemannian batch normalisation (Section~\ref{sec:spd_bn}), are spectral functions, $F = f(X) = U \operatorname{diag}(f(\lambda_1), \dots, f(\lambda_n))\, U^\top$. To train the network by backpropagation, each layer receives the gradient of the loss with respect to its output, $G = \partial L / \partial F$, and must return $\partial L / \partial X$.
+
+\paragraph{The difficulty.}
+A perturbation $X \mapsto X + H$ changes both the eigenvalues and the eigenvectors. Writing $\tilde H = U^\top H U$, first-order perturbation theory gives $d\lambda_i = \tilde H_{ii}$ and
+\begin{equation}
+  du_i = \sum_{j \neq i} \frac{\tilde H_{ji}}{\lambda_i - \lambda_j}\, u_j .
+  \label{eq:eigvec_perturbation}
+\end{equation}
+The factor $1/(\lambda_i - \lambda_j)$ diverges when two eigenvalues coincide. The eigenvectors are then not well defined, since any combination of two directions with the same power is equally principal, and differentiating automatically through the decomposition gives infinite or NaN gradients. This is common in SPDNet: ReEig sets all the eigenvalues it rectifies to the same value $\varepsilon$, and the re-centred inputs have eigenvalues close to 1.
+
+\paragraph{Daleckii--Krein formula.}
+Even if the eigenvectors are unstable, $F$ is not. Since $X$ and $F$ share their eigenvectors, a rotation of $u_i$ and $u_j$ by a small angle $\theta$ produces an off-diagonal term $\theta(\lambda_i - \lambda_j)$ in $X$ but $\theta\,(f(\lambda_i) - f(\lambda_j))$ in $F$. Matching the first to $\tilde H_{ij}$ and substituting into the second gives \citep[Chapter~V]{bhatia1997}
+\begin{equation}
+  dF = U \big( K \circ (U^\top H U) \big) U^\top, \qquad
+  K_{ij} =
+  \begin{cases}
+    \dfrac{f(\lambda_i) - f(\lambda_j)}{\lambda_i - \lambda_j}, & \lambda_i \neq \lambda_j, \\[3mm]
+    f'(\lambda_i), & \lambda_i = \lambda_j.
+  \end{cases}
+  \label{eq:daleckii}
+\end{equation}
+$K$ is the matrix of divided differences of $f$, the slope of $f$ between $\lambda_j$ and $\lambda_i$, which tends to $f'(\lambda_i)$ as $\lambda_j \to \lambda_i$ and is therefore always finite. The diagonal of $\tilde H$ (changes of power) is multiplied by $f'(\lambda_i)$, as in the scalar chain rule, and its off-diagonal entries (rotations between directions) by the slope between the two eigenvalues. Two simple cases check the formula: $f(\lambda) = \lambda$ gives $K \equiv 1$ and $dF = H$, and $f(\lambda) = \lambda^2$ gives $K_{ij} = \lambda_i + \lambda_j$ and $dF = XH + HX$, the product rule.
+
+\paragraph{Gradient.}
+The map $H \mapsto dF$ in Eq.~\ref{eq:daleckii} is self-adjoint for the Frobenius inner product: the rotation by $U$ can be moved to the other side of $\langle \cdot, \cdot \rangle$ because $U$ is orthogonal, and so can the Hadamard product, since $\langle A, K \circ B \rangle = \sum_{ij} A_{ij} K_{ij} B_{ij} = \langle K \circ A, B \rangle$. The gradient therefore has the same form,
+\begin{equation}
+  \frac{\partial L}{\partial X} = U \big( K \circ (U^\top \operatorname{sym}(G)\, U) \big) U^\top,
+  \label{eq:spectral_grad}
+\end{equation}
+where only the symmetric part of $G$ is kept because $X$ can only move in symmetric directions, and the symmetry of $K$ guarantees that the result is symmetric. It reuses the decomposition computed in the forward pass and only needs a few matrix products. For the two layers of SPDNet:
+\begin{itemize}
+  \item \emph{LogEig:} $K_{ij} = \dfrac{\log\lambda_i - \log\lambda_j}{\lambda_i - \lambda_j}$ and $K_{ii} = 1/\lambda_i$.
+  \item \emph{ReEig:} $K_{ij} = 1$ if both eigenvalues are above $\varepsilon$ (the gradient passes), 0 if neither is (it is blocked), and a value in between if only one is. This is the matrix equivalent of the mask of the ReLU.
+\end{itemize}
+\citet{ionescu2015} derived these gradients by differentiating $U$ and $\Lambda$ separately (matrix backpropagation), which is what the original SPDNet used. The Daleckii--Krein form is equivalent and avoids the explicit division by $\lambda_i - \lambda_j$.
+
+\subsubsection{Optimisation on the Stiefel manifold}
+\label{sec:stiefel_opt}
+
+For a BiMap layer $Y = W^\top X W$ with incoming gradient $G = \partial L / \partial Y$, the Euclidean gradient is $\nabla_W L = 2\, X W \operatorname{sym}(G)$. However, a gradient step $W - \eta \nabla_W L$ no longer satisfies $W^\top W = I$. SPDNet applies the general scheme of Riemannian optimisation \citep{absil2008}, which, like the computation of the Riemannian mean, goes to the tangent space, operates there and returns to the manifold:
+\begin{enumerate}
+  \item \emph{Riemannian gradient.} The Euclidean gradient $\nabla = \nabla_W L$ is projected onto the tangent space $T_W\mathrm{St} = \{ \xi : W^\top \xi + \xi^\top W = 0 \}$,
+  \begin{equation}
+    \operatorname{grad} L(W) = \pi_W(\nabla) = \nabla - W \operatorname{sym}(W^\top \nabla).
+    \label{eq:stiefel_proj}
+  \end{equation}
+  \item \emph{Step in the tangent space}, $W - \eta \operatorname{grad} L(W)$, which in general is no longer on the manifold.
+  \item \emph{Retraction.} The result is mapped back to the manifold with the QR decomposition,
+  \begin{equation}
+    W \leftarrow \operatorname{qf}\big(W - \eta \operatorname{grad} L(W)\big),
+    \label{eq:retraction}
+  \end{equation}
+  where $\operatorname{qf}$ is the orthonormal factor $Q$, with signs chosen so that $\operatorname{diag}(R) > 0$, which makes it unique.
+\end{enumerate}
+The projection removes the component of the gradient that would change the lengths of the filters or the angles between them, so the step only rotates the subspace spanned by $W$, and the retraction corrects the second-order error of that step. The weights of the linear classifier are Euclidean and are updated with any standard optimiser. The constraint reduces the degrees of freedom of each BiMap layer from $n_{\text{in}} n_{\text{out}}$ to $n_{\text{in}} n_{\text{out}} - n_{\text{out}}(n_{\text{out}}+1)/2$. The ablation in Section~\ref{sec:spdnet} (Eq.~\ref{eq:ablation}) compares this update rule with plain Euclidean gradient descent on $W$.
+
+\subsubsection{Hyperparameters}
+\label{sec:spdnet_hparams_theory}
+
+The main hyperparameters of SPDNet are the number of BiMap--ReEig blocks and their output sizes, which must not increase; the ReEig threshold $\varepsilon$, relative to the scale of the input; whether to use Riemannian batch normalisation (Section~\ref{sec:spd_bn}); and the learning rates of the Stiefel and Euclidean parameters, the batch size and the number of epochs. The covariance estimator and the normalisation of the input matrices also matter, since they determine their conditioning. The original article evaluates up to three blocks on matrices of size up to $400 \times 400$ \citep{huang2017}. In EEG, with small matrices ($22 \times 22$) and few trials, one or two blocks are a common choice. The values used in this project, chosen on the training session only, are given in Table~\ref{tab:spdnet_hparams}.
+
+% =====================================================================================
+\subsection{State of the art}
+\label{sec:spd_sota}
+
+\subsubsection{Riemannian batch normalisation}
+\label{sec:spd_bn}
+
+In Euclidean networks, batch normalisation subtracts the mean of the batch and adds a learned bias, which stabilises and speeds up training. \citet{brooks2019} transfer it to $\mathcal{S}^{++}_n$ by replacing each operation with its Riemannian analogue:
+\begin{itemize}
+  \item \emph{Batch mean.} The Karcher mean $\mathfrak{G} = \arg\min_M \sum_i \delta^2(M, X_i)$, approximated with the fixed-point iteration
+  \begin{equation}
+    \mathfrak{G} \leftarrow \mathfrak{G}^{1/2} \exp\Big(\tfrac1N \textstyle\sum_i \log\big(\mathfrak{G}^{-1/2} X_i\, \mathfrak{G}^{-1/2}\big)\Big)\, \mathfrak{G}^{1/2}.
+    \label{eq:karcher}
+  \end{equation}
+  \item \emph{Centring.} Parallel transport from $\mathfrak{G}$ to $I$, $X_i \mapsto \mathfrak{G}^{-1/2} X_i\, \mathfrak{G}^{-1/2}$. By affine invariance, the centred batch has Karcher mean exactly $I$.
+  \item \emph{Bias.} Transport from $I$ to a learned SPD matrix $B$, $X_i \mapsto B^{1/2} X_i B^{1/2}$.
+  \item \emph{Inference.} A running mean that moves a fraction $t$ along the geodesic towards each batch mean, $\mathfrak{G}_{\text{run}} \leftarrow \mathfrak{G}_{\text{run}} \#_t \mathfrak{G}_{\text{batch}}$, with $A \#_t B = A^{1/2}(A^{-1/2} B A^{-1/2})^t A^{1/2}$.
+\end{itemize}
+The gradient is propagated through the Karcher mean with the spectral functions of Section~\ref{sec:eig_backprop}. After centring, LogEig computes $\log(\mathfrak{G}^{-1/2} X\, \mathfrak{G}^{-1/2})$, which is exactly the tangent space map at the mean of the classical method \citep{barachant2012}: SPDNetBN is thus a learnable generalisation of the tangent space classifier.
+
+\subsubsection{Domain adaptation}
+\label{sec:spd_domain}
+
+The variability between sessions and between subjects is the main obstacle for BCIs: what is learned one day does not transfer well to the next. \citet{kobler2022} propose a domain-specific SPD batch normalisation (SPDDSMBN), in which each domain, a session or a subject, is re-centred with its own mean, which can be estimated without labels, and its dispersion is also normalised. It is the version, integrated into the network, of the Riemannian re-centring used for transfer between sessions \citep{zanini2018}, and the session re-centring evaluated in this project (Section~\ref{sec:spdnet}) is its simplest, non-learned form.
+
+\subsubsection{Architectures for motor imagery}
+\label{sec:spd_mi}
+
+\begin{itemize}
+  \item \emph{Tensor-CSPNet} \citep{ju2023} computes covariance matrices in several frequency bands and time windows, processes them in parallel with BiMap--ReEig blocks, and combines the temporal information with a convolution. It is the deep, geometric extension of filter bank CSP.
+  \item \emph{Graph-CSPNet} \citep{ju2024} replaces that aggregation with a graph neural network on SPD matrices, whose nodes are the (frequency band, time window) pairs.
+  \item \emph{MAtt} \citep{pan2022} extracts covariance matrices of temporal segments from features learned by a convolutional network, and combines them with an attention mechanism based on the Log-Euclidean distance.
+\end{itemize}
+
+\subsubsection{Other approaches}
+\label{sec:spd_other}
+
+Euclidean networks on the raw signal, such as EEGNet \citep{lawhern2018} or ShallowConvNet \citep{schirrmeister2017}, are the non-geometric alternative: they learn temporal and spatial filters directly from the signal. ShallowConvNet mimics the FBCSP pipeline (filtering, squaring, averaging and logarithm), so it implicitly computes log-powers of virtual electrodes. Networks for other manifold-valued data, such as ManifoldNet \citep{chakraborty2022}, which generalises convolution through weighted Fréchet means, place SPDNet within the broader field of geometric deep learning.
+
+% =====================================================================================
+\subsection{Implementation}
+\label{sec:spd_impl}
+
+\paragraph{Existing libraries.}
+pyRiemann provides covariance estimators, Riemannian metrics and means, MDM and the tangent space classifier, compatible with scikit-learn, and is used for the classical methods \pending{(Section~4.4)}. Geoopt \citep{kochurov2020} provides parameters constrained to manifolds (Stiefel, SPD, sphere) and Riemannian optimisers for PyTorch, and Geomstats \citep{miolane2020} general tools of differential geometry. The authors of SPDNet, SPDNetBN, Tensor-CSPNet and SPDDSMBN have released reference implementations of their models.
+
+\paragraph{Our implementation.}
+We implemented SPDNet from scratch in PyTorch, so that every geometric element is explicit and can be verified, rather than hidden inside a library. Table~\ref{tab:spdnet_code} maps each concept to the code. All computations use double precision, since the eigendecompositions of badly conditioned covariance matrices lose accuracy in single precision. The Stiefel optimiser also supports momentum, which is moved to the new tangent space by projecting it with $\pi_W$, a common approximation of parallel transport, although the experiments use plain gradient steps (Section~\ref{sec:spdnet}). In the Riemannian batch normalisation, the bias is parametrised as $B = \exp(S)$ with $S$ symmetric, which is SPD by construction and can be learned with ordinary gradient descent, instead of optimising $B$ directly on the SPD manifold as \citet{brooks2019} do.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Concepts of this section and where they are implemented, in \texttt{src/riemannian\_eeg/spdnet.py}.}
+  \label{tab:spdnet_code}
+  \small
+  \begin{tabular}{p{0.38\linewidth}cp{0.44\linewidth}}
+    \toprule
+    Concept & Section & Code \\
+    \midrule
+    Spectral functions with Daleckii--Krein gradient & \ref{sec:eig_backprop} & \texttt{sym\_log}, \texttt{sym\_exp}, \texttt{sym\_pow}, \texttt{sym\_rectify} \\
+    BiMap with weights on the Stiefel manifold & \ref{sec:bimap} & \texttt{BiMap}, \texttt{StiefelParameter} \\
+    ReEig & \ref{sec:reeig} & \texttt{ReEig} \\
+    LogEig and isometric vectorisation & \ref{sec:logeig} & \texttt{LogEig}, \texttt{SymVectorize} \\
+    Projection, QR retraction, momentum & \ref{sec:stiefel_opt} & \texttt{stiefel\_project}, \texttt{stiefel\_retract}, \texttt{StiefelSGD} \\
+    Karcher mean, geodesic, AIRM distance & \ref{sec:spd_bn} & \texttt{karcher\_mean}, \texttt{geodesic}, \texttt{airm\_distance} \\
+    Riemannian batch normalisation & \ref{sec:spd_bn} & \texttt{SPDBatchNorm} \\
+    Full network & \ref{sec:spdnet_arch} & \texttt{SPDNet} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Verification.}
+The automated tests (\texttt{tests/test\_spdnet.py}) check mathematical properties, not only that the code runs:
+\begin{itemize}
+  \item $\exp$ and $\log$ are inverses, and $X^{-1/2} X X^{-1/2} = I$;
+  \item the Daleckii--Krein gradient matches finite differences for $\log$, $\exp$, the square root and ReEig, and is finite when all the eigenvalues are equal;
+  \item BiMap, ReEig and the batch normalisation return SPD matrices, and ReEig leaves all eigenvalues $\geq \varepsilon$;
+  \item the vectorisation preserves the norm, and $\lVert \log X \rVert_F = \delta(I, X)$ (Eq.~\ref{eq:log_distance});
+  \item the Karcher mean is affine-equivariant and commutes with inversion, which the arithmetic mean does not;
+  \item the batch normalisation centres the batch exactly at $I$;
+  \item the network learns a synthetic two-class problem, and its weights satisfy $W^\top W = I$ with an error below $10^{-10}$ at the end of training.
+\end{itemize}
+
+\paragraph{Limitations.}
+Each spectral layer requires an eigendecomposition, of cost $O(n^3)$, which parallelises worse on GPU than a matrix product; with $n = 22$ this is negligible, but it limits the size of the input matrices. The weights on the Stiefel manifold do not fit directly into the standard PyTorch optimisers and need a Riemannian optimiser of their own, or a library such as Geoopt. Finally, with 288 trials per subject and session a network is more exposed to overfitting than MDM or the tangent space classifier, and nothing guarantees that it will outperform them; Section~\ref{sec:spdnet_results} examines this question.
