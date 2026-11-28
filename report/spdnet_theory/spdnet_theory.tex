@@ -164,7 +164,7 @@ The matrix $S = \log X_L \in \mathcal{S}_n$ is turned into a vector with its upp
   \operatorname{vec}(S) = \big(S_{11}, \sqrt2\, S_{12}, \dots, \sqrt2\, S_{1n}, S_{22}, \sqrt2\, S_{23}, \dots, S_{nn}\big) \in \mathbb{R}^{n(n+1)/2}.
   \label{eq:vec}
 \end{equation}
-Each off-diagonal entry appears twice in the matrix, so the factor $\sqrt{2}$ makes $\lVert \operatorname{vec}(S) \rVert_2 = \lVert S \rVert_F$: the vectorisation is an isometry and preserves the distances of the tangent space. It is the same convention as the tangent space classifier of pyRiemann. A linear layer with a softmax, trained with the cross-entropy loss, is applied to this vector.
+Each off-diagonal entry appears twice in the matrix, so the factor $\sqrt{2}$ makes $\lVert \operatorname{vec}(S) \rVert_2 = \lVert S \rVert_F$: the vectorisation is an isometry and preserves the distances of the tangent space.
 
 \subsubsection{Backpropagation through eigenvalues}
 \label{sec:eig_backprop}
