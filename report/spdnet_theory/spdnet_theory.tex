@@ -114,8 +114,8 @@ the Stiefel manifold. This has three consequences:
 \end{itemize}
 In SPDNet, therefore, not only the data but also the weights live on a manifold, and they are optimised accordingly (Section~\ref{sec:stiefel_opt}).
 
-\paragraph{Interpretation: a generalisation of CSP.}
-Each column $w_j$ of $W$ is a spatial filter that combines the electrodes into a virtual electrode $s_j(t) = w_j^\top x(t)$. Since the power of any such combination is $w^\top C w$ (Eq.~\ref{eq:virtual_power}), the output $W^\top C\, W$ is the covariance matrix of the virtual electrodes: its diagonal holds their powers and the rest their covariances. CSP followed by LDA (Section~\ref{sec:baseline}) corresponds to a BiMap layer whose $W$ is fixed by the generalised eigenvalue problem (Eq.~\ref{eq:gevp}), followed by keeping only the diagonal of $W^\top C W$, taking its logarithm and applying a linear classifier. SPDNet learns $W$ by minimising the classification loss for the four classes jointly, keeps the full matrix, and can stack several such transformations, each of which combines the virtual electrodes of the previous one.
+\paragraph{Interpretation.}
+Each column $w_j$ of $W$ is a spatial filter that combines the electrodes into a virtual electrode $s_j(t) = w_j^\top x(t)$. Since the power of any such combination is $w^\top C w$ (Eq.~\ref{eq:virtual_power}), the output $W^\top C\, W$ is the covariance matrix of the virtual electrodes: its diagonal holds their powers and the rest their covariances.
 
 \subsubsection{ReEig: eigenvalue rectification}
 \label{sec:reeig}
