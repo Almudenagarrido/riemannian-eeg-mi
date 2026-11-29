@@ -1,0 +1,52 @@
+% Report of the project "Riemannian geometry for EEG motor imagery decoding".
+% Compiler: pdfLaTeX. Bibliography: BibTeX with natbib (author-year).
+% Each part lives in its own folder, as in report/ in the repository. Figures and the comparison table are
+% read from results/, as written by scripts/run_spdnet.py and scripts/make_table.py.
+% Everything in red (\pending) is still to be done.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage[round]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\pending}[1]{\textcolor{red}{#1}}
+\setlength{\emergencystretch}{2em}  % avoids lines sticking out of the margin
+\newcommand{\resultsdir}{../results}               % comparison_table.tex and figures/ (repository root)
+\newcommand{\databaselinefigdir}{../results/figures}  % figures of Sections 4.1--4.3
+
+\title{\pending{Title to be agreed (official project title: ``Sheaf neural networks'')}\\[0.5ex]
+  \large Riemannian geometry for EEG motor imagery decoding}
+\author{\pending{Authors}}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\pending{To be written at the end.}
+\end{abstract}
+
+\tableofcontents
+
+\input{introduction/introduction}
+\input{foundations/foundations}
+\input{spdnet_theory/spdnet_theory}
+
+\section{Use case and experiments}
+\label{sec:experiments}
+\input{data_baseline/data_baseline}
+\input{classical_riemannian/classical_riemannian}
+\input{spdnet_results/spdnet_results}
+
+\bibliographystyle{plainnat}
+\bibliography{spdnet_theory/spdnet_theory,data_baseline/data_baseline,classical_riemannian/classical_riemannian,spdnet_results/spdnet_results}
+
+\end{document}

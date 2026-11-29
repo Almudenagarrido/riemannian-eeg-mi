@@ -124,7 +124,7 @@ CSP averages the covariance matrices of each class with the arithmetic mean, whi
 \label{sec:baseline_results}
 
 \paragraph{Test performance.}
-On the test session, the baseline reaches a mean accuracy of 62.8\,\% ($\kappa = 0.50$), and all subjects are above the 29.5\,\% chance threshold, although subject 5 only barely (the per-subject results of all methods are compared in \pending{Section~X, comparison table}). Performance varies widely across subjects, from around 78\,\% for subjects 1, 3 and 8 to 35\,\% for subject 5. This is the well-known inter-subject variability of motor imagery BCIs: some people produce a clear ERD and others barely any, regardless of the classifier.
+On the test session, the baseline reaches a mean accuracy of 62.8\,\% ($\kappa = 0.50$), and all subjects are above the 29.5\,\% chance threshold, although subject 5 only barely (the per-subject results of all methods are compared in Section~\ref{sec:comparison}). Performance varies widely across subjects, from around 78\,\% for subjects 1, 3 and 8 to 35\,\% for subject 5. This is the well-known inter-subject variability of motor imagery BCIs: some people produce a clear ERD and others barely any, regardless of the classifier.
 
 Compared with cross-validation on session 1, the mean accuracy drops only from 65.2\,\% to 62.8\,\%, but this average hides very different behaviours. Subject 7 falls from 82.0\,\% to 61.5\,\%: its model works well within the same day but does not transfer to the next one. This is precisely the session-to-session shift described in Section~\ref{sec:data}, so subject 7 is a key case when comparing with the Riemannian methods. As a reference, FBCSP, the winning method of the competition, reported a mean kappa of 0.569 \citep{ang2012}. A single-band CSP + LDA at 0.50 is therefore a reasonable baseline, although the competition computed kappa slightly differently, from continuous predictions within each trial.
 
@@ -135,7 +135,7 @@ Figure~\ref{fig:csp_patterns} shows the patterns of the 12 CSP filters for subje
 \begin{figure}[t]
   \centering
   \includefigure{csp_patterns}{\linewidth}
-  \caption{\pending{Spatial patterns of the 12 multiclass CSP filters for subject 1, ordered by mutual information with the class. C3 and C4 lie over the left and right hand areas and Cz over the feet area. The sign of each pattern is arbitrary.}}
+  \caption{{Spatial patterns of the 12 multiclass CSP filters for subject 1, ordered by mutual information with the class. C3 and C4 lie over the left and right hand areas and Cz over the feet area. The sign of each pattern is arbitrary.}}
   \label{fig:csp_patterns}
 \end{figure}
 
@@ -150,16 +150,16 @@ The confusion matrix pooled over all subjects (Figure~\ref{fig:confusion}) confi
   \begin{subfigure}[b]{0.58\linewidth}
     \centering
     \includefigure{lda_space}{\linewidth}
-    \caption{\pending{Subject 1 on the first two LDA axes, training (left) and test (right) sessions.}}
+    \caption{{Subject 1 on the first two LDA axes, training (left) and test (right) sessions.}}
     \label{fig:lda_space}
   \end{subfigure}
   \hfill
   \begin{subfigure}[b]{0.38\linewidth}
     \centering
     \includefigure{confusion_matrix}{\linewidth}
-    \caption{\pending{Test confusion matrix pooled over all subjects, normalised by true class.}}
+    \caption{{Test confusion matrix pooled over all subjects, normalised by true class.}}
     \label{fig:confusion}
   \end{subfigure}
-  \caption{\pending{Class separation of the CSP + LDA baseline.}}
+  \caption{{Class separation of the CSP + LDA baseline.}}
   \label{fig:class_separation}
 \end{figure}

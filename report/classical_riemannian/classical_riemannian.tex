@@ -1,0 +1,65 @@
+% Section 4.4: Classical Riemannian methods (MDM, TS+LR, session re-centring, filter bank).
+% Adapted from the Spanish write-up "Memoria - Riemanniano clasico (BCI IV 2a)".
+% The data, preprocessing and protocol are in Section 4.1, the geometry (AIRM, Frechet mean,
+% tangent space) in Sections 2 and 3, and the per-subject results of all methods in Section 5.1.
+\providecommand{\pending}[1]{\textcolor{red}{#1}}
+
+\subsection{Classical Riemannian methods}
+\label{sec:classical}
+
+The classical Riemannian methods classify the covariance matrices directly on the SPD manifold, with the affine-invariant metric (Eq.~\ref{eq:airm}) and without deep learning. We start from the simplest classifier, the minimum distance to the mean (MDM), and add three ingredients one at a time: a tangent space projection followed by a logistic regression, the re-centring of each session, and a decomposition into frequency sub-bands (filter bank). This gives six methods, each adding one ingredient to the previous one, so that the contribution of each ingredient can be measured. All of them are scikit-learn pipelines built with pyRiemann 0.12, and all their learned state (class means, reference point, weights and regularisation) is fitted on the training session only. Our own implementations of the covariance, the distance, the mean and the tangent space projection were checked against pyRiemann on subject 1 and give identical results.
+
+\paragraph{Covariance estimation.}
+Each trial is centred by subtracting the mean of each channel over the trial, and summarised by its sample covariance, $C = \frac{1}{T-1} X X^\top$ with $T = 1001$, which differs from Eq.~\ref{eq:cov} only by a constant factor and leaves all Riemannian distances unchanged. The centring uses the mean of each trial only, so it mixes no information between training and test trials. All the matrices are SPD: on subject 1, the smallest eigenvalue is 0.020 and the largest condition number $2.7 \times 10^4$, so no regularisation is needed.
+
+\paragraph{Minimum distance to the mean (MDM).}
+The Riemannian (Fréchet) mean $M_k$ of the training trials of each class $k$ is computed, and each test trial is assigned to the class with the closest mean \citep{barachant2012}:
+\begin{equation}
+  \hat{y} = \arg\min_{k} \; \delta(C, M_k).
+  \label{eq:mdm}
+\end{equation}
+MDM has no hyperparameters. Its limitation is that it weighs all 253 directions of the manifold equally, although only a few of them separate the classes.
+
+\paragraph{Tangent space and logistic regression (TS+LR).}
+Each covariance matrix is mapped to the tangent space at the Riemannian mean $M$ of all training trials, $S = \log\big(M^{-1/2} C M^{-1/2}\big)$, and vectorised with Eq.~\ref{eq:vec} into a vector of 253 coordinates whose norm is the distance $\delta(M, C)$ \citep{barachant2012}. Distances to $M$ are preserved exactly, and distances between other pairs only approximately, increasingly less so far from $M$, which is why the reference point is the mean of the data. The vectors are classified with a multinomial logistic regression ($C = 1$), which learns which directions are discriminative.
+
+\paragraph{Session re-centring (RC).}
+The covariance matrices of a subject shift from one session to the next, because of the position of the electrodes, their impedance or the state of the subject. Each session $s$ is therefore moved to the identity with its own Riemannian mean $M_s$, $C \mapsto M_s^{-1/2} C\, M_s^{-1/2}$ \citep{zanini2018}. By affine invariance, the distances within each session do not change; only its centre is moved. This step is unsupervised and learns nothing during training: the test session is re-centred with the mean of its own covariance matrices, without using its labels. It is applied before MDM (RC+MDM) and before the tangent space projection (RC+TS+LR), and SPDNet uses the same procedure (Section~\ref{sec:spdnet}).
+
+\paragraph{Regularisation (RC+TS+LRCV).}
+Same as RC+TS+LR, but the regularisation parameter $C$ of the logistic regression is chosen among 13 values between $10^{-4}$ and $10^{2}$ by 5-fold cross-validation within the training session. This separates the effect of the regularisation from that of the filter bank.
+
+\paragraph{Filter bank (FB+RC+TS+LRCV).}
+A single 8--30~Hz covariance adds up the power of all frequencies, so a pattern concentrated in a narrow band is diluted. The continuous signal is therefore filtered, before cutting the trials, into six 4~Hz sub-bands between 8 and 32~Hz. In each sub-band the covariance, the re-centring and the tangent space projection are computed, and the six vectors are concatenated into 1518 features. A logistic regression with $C$ chosen by cross-validation then weighs the useful bands for each subject. It is the Riemannian counterpart of FBCSP \citep{ang2012}. Since it uses several frequency bands, it is not directly comparable with the other methods of the project, which use a single band.
+
+\paragraph{Results.}
+The per-subject accuracy and kappa of the six methods are given in Table~\ref{tab:comparison} (Section~\ref{sec:comparison}). Each ingredient improves the mean kappa (Table~\ref{tab:classical_steps}): from MDM to the filter bank method it rises from 0.474 to 0.645, and the mean accuracy from 60.5\,\% to 73.4\,\%, above the winner of the competition, FBCSP ($\kappa = 0.57$; \citealp{tangermann2012}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Contribution of each ingredient of the classical Riemannian methods: difference in mean kappa, number of subjects that improve or get worse, and paired Wilcoxon signed-rank test on kappa over the 9 subjects. The $p$-values are not corrected for multiple comparisons (the corrected ones for the comparisons with the other methods are in Table~\ref{tab:paired}).}
+  \label{tab:classical_steps}
+  \begin{tabular}{lrcr}
+    \toprule
+    Comparison & $\Delta\kappa$ & Improve / worse & $p$ \\
+    \midrule
+    TS+LR vs MDM & $+0.084$ & 6 / 3 & 0.13 \\
+    RC+MDM vs MDM & $+0.065$ & 6 / 2 & 0.15 \\
+    RC+TS+LR vs TS+LR & $+0.061$ & 8 / 1 & \textbf{0.02} \\
+    RC+TS+LRCV vs RC+TS+LR & $+0.007$ & 5 / 2 & 0.34 \\
+    FB+RC+TS+LRCV vs RC+TS+LRCV & $+0.019$ & 5 / 4 & 0.64 \\
+    FB+RC+TS+LRCV vs MDM & $+0.171$ & 8 / 1 & \textbf{0.008} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \emph{Tangent space.} It is the largest single improvement ($+0.084$). It improves 6 of the 9 subjects and gains more than 0.14 in subjects 3, 5, 6 and 7, but with 9 subjects the difference is not significant ($p = 0.13$).
+  \item \emph{Re-centring.} Applied before the tangent space, it improves 8 of the 9 subjects and is the only significant single step ($p = 0.02$). The clearest case is subject 7, whose kappa goes from 0.324 with MDM to 0.796 with re-centring and tangent space: its signal was good, but shifted between sessions.
+  \item \emph{Regularisation.} Choosing $C$ by cross-validation barely changes the result ($+0.007$): the default value was already adequate.
+  \item \emph{Filter bank.} It raises the mean ($+0.019$), but not consistently: almost all the gain comes from subject 5 (from 0.343 to 0.486), while subjects 3, 7, 8 and 9 get slightly worse. This is consistent with a pattern of subject 5 concentrated in a narrow sub-band.
+\end{itemize}
+Overall, the best method improves on MDM in 8 of the 9 subjects ($p = 0.008$). The main confusion of MDM on subject 1 is between feet and tongue (39 of its 75 errors): neither class is lateralised like the hands, and their class means are the closest to each other (distance 0.86, against 1.00 between the two hands and 1.9 to 2.7 between a hand and the feet or tongue).
+
+\paragraph{Remarks on re-centring.}
+The models are trained on session 1 only, but re-centring computes the mean of the covariance matrices of session 2, without labels, before classifying it. This is an unsupervised and transductive form of domain adaptation, accepted in the literature, with three consequences. First, the methods with re-centring are not directly comparable with those that never see the test session, which is why all results are reported with and without it. Second, it assumes that the test session is balanced across classes, like the training one; otherwise its mean would move towards the majority class. Third, it needs the whole session: with a single trial, re-centring would turn it into the identity. An online variant, which updates the mean with the trials already seen, would measure how much the result depends on knowing the whole session, and was not evaluated. Re-centring also corrects only the shift of the centre of each session, not changes in its dispersion or a rotation, which Riemannian Procrustes analysis addresses \citep{rodrigues2019}. Finally, although the bands, the time window and the chain of methods were fixed in advance, evaluating six variants on the same test session carries some risk of selection, which is why all of them are reported.

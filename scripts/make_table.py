@@ -294,7 +294,7 @@ def to_latex(blocks, table, pairs):
                 r"question (with 9 subjects the smallest possible $p$ is 0.004). "
                 r"RC: session re-centring; Eucl.: Euclidean optimisation of the BiMap weights; ens.: ensemble of 5 seeds.}",
                 r"\label{tab:paired}",
-                r"\footnotesize", r"\setlength{\tabcolsep}{4pt}",
+                r"\footnotesize", r"\setlength{\tabcolsep}{3pt}",
                 r"\begin{tabular}{lllrrrr}", r"\toprule",
                 r"Comparison & A & B & $\Delta$ & A better & $p$ & $p$ (Holm) \\", r"\midrule"]
         for _, r in pairs.iterrows():

@@ -30,4 +30,8 @@ data/
 *.fdb_latexmk
 *.fls
 *.log
-*.out
+*.out*.toc
+*.synctex.gz
+*.run.xml
+*.bcf
+report/*.pdf
