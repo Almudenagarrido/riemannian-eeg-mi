@@ -14,7 +14,7 @@
 \section{Neural networks on SPD manifolds}
 \label{sec:spd_networks}
 
-Each trial is summarised by its spatial covariance matrix $C \in \mathcal{S}^{++}_{22}$ (Eq.~\ref{eq:cov}), and the set $\mathcal{S}^{++}_n$ of symmetric positive definite (SPD) matrices is a Riemannian manifold with its own notions of distance, geodesic and mean \pending{(Section~2)}. This section explains how to build a neural network whose layers take and return SPD matrices, so that every intermediate representation stays on the manifold. We focus on SPDNet \citep{huang2017}, the reference architecture of this family. Section~\ref{sec:spd_motivation} motivates it, Section~\ref{sec:spdnet_model} describes its layers, how their gradients are computed and how their weights are optimised, Section~\ref{sec:spd_sota} reviews its extensions, in particular for motor imagery, and Section~\ref{sec:spd_impl} describes existing implementations and ours. The configuration used in the experiments and the training protocol are described in Section~\ref{sec:spdnet}.
+Each trial is summarised by its spatial covariance matrix $C \in \mathcal{S}^{++}_{22}$ (Eq.~\ref{eq:cov}), and the set $\mathcal{S}^{++}_n$ of symmetric positive definite (SPD) matrices is a Riemannian manifold with its own notions of distance, geodesic and mean (Section~\ref{sec:foundations}). This section explains how to build a neural network whose layers take and return SPD matrices, so that every intermediate representation stays on the manifold. We focus on SPDNet \citep{huang2017}, the reference architecture of this family. Section~\ref{sec:spd_motivation} motivates it, Section~\ref{sec:spdnet_model} describes its layers, how their gradients are computed and how their weights are optimised, Section~\ref{sec:spd_sota} reviews its extensions, in particular for motor imagery, and Section~\ref{sec:spd_impl} describes existing implementations and ours. The configuration used in the experiments and the training protocol are described in Section~\ref{sec:spdnet}.
 
 \paragraph{Notation.}
 $\mathcal{S}_n$ denotes the symmetric $n \times n$ matrices and $\mathcal{S}^{++}_n$ the SPD ones. For $X \in \mathcal{S}_n$ we write its eigendecomposition $X = U \Lambda U^\top$, with $U$ orthogonal (eigenvectors in its columns) and $\Lambda = \operatorname{diag}(\lambda_1, \dots, \lambda_n)$. We write $\operatorname{sym}(A) = \tfrac12 (A + A^\top)$, $\circ$ for the element-wise (Hadamard) product, $\langle A, B \rangle = \operatorname{tr}(A^\top B)$ for the Frobenius inner product, and
@@ -29,7 +29,7 @@ for the affine-invariant Riemannian distance (AIRM). Functions of a symmetric ma
 \label{sec:spd_motivation}
 
 \paragraph{From fixed to learned representations.}
-The classical Riemannian methods \pending{(Section~4.4)} respect the geometry of $\mathcal{S}^{++}_n$, but they work on the covariance of the 22 electrodes as it is: they do not learn which combinations of electrodes matter. CSP does learn spatial filters (Section~\ref{sec:baseline}), but with an indirect criterion, the power ratio between two classes, and after averaging the covariance matrices with the arithmetic mean, which ignores the geometry. A neural network on the manifold aims to combine the three ingredients: to \emph{learn} spatial transformations, as CSP does, to \emph{respect the geometry}, as the Riemannian methods do, and to \emph{stack} several such transformations trained end to end on the classification loss.
+The classical Riemannian methods (Section~\ref{sec:classical}) respect the geometry of $\mathcal{S}^{++}_n$, but they work on the covariance of the 22 electrodes as it is: they do not learn which combinations of electrodes matter. CSP does learn spatial filters (Section~\ref{sec:baseline}), but with an indirect criterion, the power ratio between two classes, and after averaging the covariance matrices with the arithmetic mean, which ignores the geometry. A neural network on the manifold aims to combine the three ingredients: to \emph{learn} spatial transformations, as CSP does, to \emph{respect the geometry}, as the Riemannian methods do, and to \emph{stack} several such transformations trained end to end on the classification loss.
 
 \paragraph{Why not a Euclidean network.}
 The obvious alternative is to vectorise $C$ (253 distinct entries for $n = 22$) and train a conventional network. This has three problems:
@@ -56,11 +56,13 @@ and only the last stage should leave the manifold for a vector space, where an o
 
 SPDNet defines three types of layer, which play the roles of the linear layers, the activations and the flattening of a conventional network (Table~\ref{tab:spdnet_analogy}). A network with $L$ blocks maps a covariance matrix to class probabilities as
 \begin{equation}
-  C \xrightarrow{\text{BiMap}} W_1^\top C\, W_1 \xrightarrow{\text{ReEig}} \cdots
-  \xrightarrow{\text{BiMap, ReEig}} X_L
-  \xrightarrow{\text{LogEig}} \log X_L
+  \begin{split}
+  C &\xrightarrow{\text{BiMap}} W_1^\top C\, W_1 \xrightarrow{\text{ReEig}} \cdots
+  \xrightarrow{\text{BiMap, ReEig}} X_L \\
+  &\xrightarrow{\text{LogEig}} \log X_L
   \xrightarrow{\operatorname{vec}} \mathbb{R}^{n_L(n_L+1)/2}
   \xrightarrow{\text{linear, softmax}} p(y \mid C).
+  \end{split}
   \label{eq:spdnet_general}
 \end{equation}
 The configuration used in this project, with two blocks of sizes 16 and 8, is given in Eq.~\ref{eq:spdnet}.
@@ -274,7 +276,7 @@ Euclidean networks on the raw signal, such as EEGNet \citep{lawhern2018} or Shal
 \label{sec:spd_impl}
 
 \paragraph{Existing libraries.}
-pyRiemann provides covariance estimators, Riemannian metrics and means, MDM and the tangent space classifier, compatible with scikit-learn, and is used for the classical methods \pending{(Section~4.4)}. Geoopt \citep{kochurov2020} provides parameters constrained to manifolds (Stiefel, SPD, sphere) and Riemannian optimisers for PyTorch, and Geomstats \citep{miolane2020} general tools of differential geometry. The authors of SPDNet, SPDNetBN, Tensor-CSPNet and SPDDSMBN have released reference implementations of their models.
+pyRiemann provides covariance estimators, Riemannian metrics and means, MDM and the tangent space classifier, compatible with scikit-learn, and is used for the classical methods (Section~\ref{sec:classical}). Geoopt \citep{kochurov2020} provides parameters constrained to manifolds (Stiefel, SPD, sphere) and Riemannian optimisers for PyTorch, and Geomstats \citep{miolane2020} general tools of differential geometry. The authors of SPDNet, SPDNetBN, Tensor-CSPNet and SPDDSMBN have released reference implementations of their models.
 
 \paragraph{Our implementation.}
 We implemented SPDNet from scratch in PyTorch, so that every geometric element is explicit and can be verified, rather than hidden inside a library. Table~\ref{tab:spdnet_code} maps each concept to the code. All computations use double precision, since the eigendecompositions of badly conditioned covariance matrices lose accuracy in single precision. The Stiefel optimiser also supports momentum, which is moved to the new tangent space by projecting it with $\pi_W$, a common approximation of parallel transport, although the experiments use plain gradient steps (Section~\ref{sec:spdnet}). In the Riemannian batch normalisation, the bias is parametrised as $B = \exp(S)$ with $S$ symmetric, which is SPD by construction and can be learned with ordinary gradient descent, instead of optimising $B$ directly on the SPD manifold as \citet{brooks2019} do.
