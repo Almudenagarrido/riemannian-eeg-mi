@@ -1,0 +1,18 @@
+% Standalone preview of section 3 (neural networks on SPD manifolds). Compile with: latexmk -pdf preview.tex
+% References to other parts of the report (sec:data, sec:spdnet, eq:cov, ...) appear as ?? here;
+% they resolve once all the parts are \input into the merged report.
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[round]{natbib}
+
+\begin{document}
+
+\input{spdnet_theory}
+
+\bibliographystyle{plainnat}
+\bibliography{spdnet_theory,../data_baseline/data_baseline,../spdnet_results/spdnet_results}
+
+\end{document}
