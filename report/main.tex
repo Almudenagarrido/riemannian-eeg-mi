@@ -8,7 +8,16 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
-\usepackage{amsmath, amssymb}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{theorem}[definition]{Theorem}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{subcaption}
@@ -47,6 +56,6 @@
 \input{spdnet_results/spdnet_results}
 
 \bibliographystyle{plainnat}
-\bibliography{spdnet_theory/spdnet_theory,data_baseline/data_baseline,classical_riemannian/classical_riemannian,spdnet_results/spdnet_results}
+\bibliography{foundations/foundations,spdnet_theory/spdnet_theory,data_baseline/data_baseline,classical_riemannian/classical_riemannian,spdnet_results/spdnet_results}
 
 \end{document}

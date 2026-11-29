@@ -1,13 +1,361 @@
-% Section 2: Mathematical foundations.
-\providecommand{\pending}[1]{\textcolor{red}{#1}}
+% Section 2 (Mathematical foundations), by Kike. Packages and theorem environments are defined in report/main.tex.
+% Notation follows the course notes: P(n), S(n), transpose ^t (Section 3 onwards uses S^{++}_n, S_n, ^T).
 
-\section{Mathematical foundations}
-\label{sec:foundations}
+% ---------------------------------------------------------------------
+\section{Mathematical foundations}\label{sec:foundations}
+% ---------------------------------------------------------------------
 
-\pending{To be written. Points to cover: the set $\mathcal{S}^{++}_n$ of SPD matrices as a manifold
-(an open convex cone of the symmetric matrices, not a vector space); the affine-invariant Riemannian
-metric, its distance (Eq.~\ref{eq:airm} in Section~\ref{sec:spd_networks}) and its invariance under
-congruences; geodesics, and the exponential and logarithm maps; the tangent space as a local
-flattening of the manifold; the Riemannian (Fr\'echet) mean, its existence and uniqueness (non-positive
-curvature) and how it is computed; the link with information geometry (Fisher metric of zero-mean
-Gaussians). Section~\ref{sec:spd_networks} and Section~\ref{sec:experiments} build on these definitions.}
+This section builds, step by step, the geometry in which EEG covariance matrices live. The guiding idea throughout is that an SPD matrix is the multidimensional generalisation of a positive number (a variance), so every concept is first shown in the scalar case $n=1$, where it can be understood with elementary calculus, and is then extended to matrices. The concepts of manifold, tangent space, Riemannian metric, length of a curve, pullback and isometry are those of the course; the rest is introduced here.
+
+% ---------------------------------------------------------------------
+\subsection{From EEG trials to covariance matrices}\label{subsec:covariance}
+
+Let $n$ be the number of electrodes ($n=22$ in BNCI2014\_001) and let $N$ be the number of time samples of a trial. A trial is a matrix $Z\in M_{n\times N}(\mathbb{R})$ whose column $\bar z_t\in\mathbb{R}^n$ contains the value of the $n$ electrodes at time sample $t$. After band-pass filtering, each channel has zero mean, and the \emph{sample covariance matrix} of the trial is
+\begin{equation}\label{eq:scm}
+P=\frac{1}{N-1}\,ZZ^t\in M_{n\times n}(\mathbb{R}),
+\qquad
+P_{ij}=\frac{1}{N-1}\sum_{t=1}^{N} z_{it}\,z_{jt}.
+\end{equation}
+The diagonal entry $P_{ii}$ is the variance of electrode $i$, that is, the power of its signal in the filtered band, and the off-diagonal entry $P_{ij}$ measures how electrodes $i$ and $j$ vary together. A change in $P$ is therefore exactly what an ERD/ERS produces.
+
+The matrix $P$ is clearly symmetric. Moreover, for every $\bar u\in\mathbb{R}^n$,
+\begin{equation}\label{eq:scm-positive}
+\bar u^{\,t}P\bar u=\frac{1}{N-1}\,\bar u^{\,t}ZZ^t\bar u=\frac{1}{N-1}\,\|Z^t\bar u\|^2\geq 0,
+\end{equation}
+and equality holds only if $\bar u$ is orthogonal to all the samples $\bar z_t$. Hence, as soon as the samples span $\mathbb{R}^n$ (which requires $N\geq n$ and that no electrode is an exact linear combination of the others), $\bar u^{\,t}P\bar u>0$ for all $\bar u\neq\bar 0$ and $P$ is symmetric and positive definite. In practice a trial of a few seconds at $250$~Hz has hundreds of samples, far more than $n=22$, so this condition is always met. For $n=1$, $P=\sigma^2$ is just the variance of a single signal, a positive number: SPD matrices are to multichannel signals what positive numbers are to a single channel \citep{congedo2017}.
+
+% ---------------------------------------------------------------------
+\subsection{The manifold of SPD matrices}\label{subsec:spd-manifold}
+
+Let
+\[
+\mathcal{S}(n)=\{A\in M_{n\times n}(\mathbb{R})\mid A^t=A\}
+\]
+be the space of symmetric matrices. It is a real vector space of dimension $m=n(n+1)/2$, because a symmetric matrix is determined by the entries on and above its diagonal. Through these entries, $\mathcal{S}(n)\cong\mathbb{R}^m$, and it carries the usual (Frobenius) inner product $\langle A,B\rangle=\operatorname{tr}(AB)$, with norm $\|A\|_F^2=\operatorname{tr}(A^2)=\sum_{i,j}A_{ij}^2$.
+
+\begin{definition}
+The set of \emph{symmetric positive definite} (SPD) matrices of size $n$ is
+\[
+\mathcal{P}(n)=\{P\in\mathcal{S}(n)\mid \bar u^{\,t}P\bar u>0\ \ \forall\,\bar u\in\mathbb{R}^n,\ \bar u\neq\bar 0\}.
+\]
+\end{definition}
+
+By the spectral theorem, every $P\in\mathcal{S}(n)$ can be written as $P=U\operatorname{diag}(\lambda_1,\dots,\lambda_n)U^t$ with $U$ orthogonal and $\lambda_i\in\mathbb{R}$ its eigenvalues, and $P\in\mathcal{P}(n)$ if and only if all $\lambda_i>0$. In particular, every SPD matrix is invertible and $P^{-1}\in\mathcal{P}(n)$.
+
+\begin{proposition}\label{prop:open}
+$\mathcal{P}(n)$ is an open subset of $\mathcal{S}(n)\cong\mathbb{R}^m$. Consequently, it is a differentiable manifold of dimension $m=n(n+1)/2$ that can be covered by a single chart.
+\end{proposition}
+
+\begin{proof}[Idea of the proof]
+By Sylvester's criterion, $P\in\mathcal{S}(n)$ is positive definite if and only if its leading principal minors $\Delta_1(P),\dots,\Delta_n(P)$ (the determinants of its upper-left $k\times k$ submatrices) are all positive. Each $\Delta_k:\mathcal{S}(n)\to\mathbb{R}$ is a polynomial in the entries of $P$, hence continuous, so $\mathcal{P}(n)=\bigcap_{k=1}^n\Delta_k^{-1}\big((0,\infty)\big)$ is a finite intersection of open sets. As for any open subset of $\mathbb{R}^m$, the restriction of the coordinates of $\mathcal{S}(n)$, $\varphi(P)=(P_{11},P_{12},\dots,P_{1n},P_{22},\dots,P_{nn})\in\mathbb{R}^m$, is a global chart $(\mathcal{P}(n),\varphi)$.
+\end{proof}
+
+For $n=1$, $\mathcal{P}(1)=\mathbb{R}_+=(0,\infty)$. For $n=2$, writing $P=\left(\begin{smallmatrix}a&b\\b&c\end{smallmatrix}\right)$, the criterion reads $a>0$ and $ac-b^2>0$: seen as a subset of $\mathcal{S}(2)\cong\mathbb{R}^3$, $\mathcal{P}(2)$ is the interior of a circular cone with vertex at the zero matrix (Figure~\ref{fig:cone}). Its boundary $ac=b^2$ consists of the singular matrices, which would correspond to an electrode with zero power or to two perfectly correlated electrodes. In general, $\mathcal{P}(n)$ is a \emph{convex cone}: if $P,Q\in\mathcal{P}(n)$ and $\alpha,\beta>0$, then $\alpha P+\beta Q\in\mathcal{P}(n)$. However, it is not a vector space, since $-P\notin\mathcal{P}(n)$ and $P-Q$ may not be positive definite.
+
+\paragraph{Tangent space.} Since $\mathcal{P}(n)$ is open in $\mathcal{S}(n)$, for every $P\in\mathcal{P}(n)$ and every $X\in\mathcal{S}(n)$ the curve $\gamma(t)=P+tX$ stays in $\mathcal{P}(n)$ for $t$ small enough, and $\gamma(0)=P$, $\gamma'(0)=X$. Conversely, the velocity of any curve in $\mathcal{P}(n)$ is a derivative of symmetric matrices, hence symmetric. Therefore, at every point,
+\[
+T_P\mathcal{P}(n)\cong\mathcal{S}(n),
+\]
+and tangent vectors $X_P,Y_P\in T_P\mathcal{P}(n)$ are just symmetric matrices that represent infinitesimal variations of the covariance $P$. Note that the tangent space is the same vector space at every point; what changes from point to point, as shown in Section~\ref{subsec:metrics}, is the way of measuring its vectors.
+
+\paragraph{Functions of SPD matrices.} Given $P=U\operatorname{diag}(\lambda_1,\dots,\lambda_n)U^t\in\mathcal{P}(n)$ and a function $f:(0,\infty)\to\mathbb{R}$, $f$ is applied to $P$ through its eigenvalues,
+\begin{equation}\label{eq:matrix-function}
+f(P)=U\operatorname{diag}\big(f(\lambda_1),\dots,f(\lambda_n)\big)U^t.
+\end{equation}
+In this way, the matrix logarithm $\log P$, the powers $P^\alpha$ for $\alpha\in\mathbb{R}$ (in particular $P^{1/2}$ and $P^{-1/2}$) and, starting from a symmetric matrix, the matrix exponential $\exp S$ are defined. The map $\exp:\mathcal{S}(n)\to\mathcal{P}(n)$ is a bijection with inverse $\log:\mathcal{P}(n)\to\mathcal{S}(n)$, and both are differentiable. Hence $\log$ is an isomorphism of manifolds and provides another global chart of $\mathcal{P}(n)$, with values in $\mathcal{S}(n)\cong\mathbb{R}^m$. For $n=1$ it is simply the scalar logarithm, a global chart of $\mathbb{R}_+$.
+
+% ---------------------------------------------------------------------
+\subsection{Why the Euclidean geometry is not appropriate}\label{subsec:why-not-euclidean}
+
+Since $\mathcal{P}(n)$ is an open subset of $\mathcal{S}(n)$, the first idea is to measure it with the inner product of the ambient space, that is, with the distance $d_E(P,Q)=\|P-Q\|_F$, and to average with the arithmetic mean. This choice has three drawbacks, all visible in very simple examples.
+
+\begin{enumerate}
+\item \textbf{The boundary is at a finite distance.} For $n=1$, $d_E(1,0.01)=0.99$ while $d_E(1,2)=1$: a variance that collapses by a factor of $100$ is considered closer to the original than one that merely doubles. Singular matrices, which are not valid covariances, are at a finite distance of every point, and extrapolating along straight lines quickly leaves the cone. For instance, the segment from $P=1$ to $Q=0.5$, $\gamma(t)=1-0.5\,t$, reaches $0$ at $t=2$.
+\item \textbf{The swelling effect.} Consider the trials
+\[
+P_1=\begin{pmatrix}1&0.95\\0.95&1\end{pmatrix},\qquad
+P_2=\begin{pmatrix}1&-0.95\\-0.95&1\end{pmatrix},
+\]
+in which two electrodes are strongly correlated and strongly anticorrelated, respectively. Both have $\det P_1=\det P_2=0.0975$, but their arithmetic mean is the identity $I$, with determinant $1$, ten times larger. The determinant is known as the \emph{generalised variance}: if $P=U\operatorname{diag}(\lambda_1,\dots,\lambda_n)U^t$, each $\lambda_i$ is the variance of the signal along the eigenvector $i$, so $\det P=\lambda_1\cdots\lambda_n$ reduces to $\sigma^2$ for $n=1$, and $\sqrt{\det P}$ is proportional to the volume of the ellipsoid $\{\bar x\mid\bar x^{\,t}P^{-1}\bar x\leq1\}$, whose semi-axes are $\sqrt{\lambda_i}$. It therefore measures the total spread of the samples. Each of $P_1$ and $P_2$ describes a thin elliptical cloud (eigenvalues $1.95$ and $0.05$), whereas their average describes a round and much larger one: the generalised variance of the mean is larger than that of every averaged matrix, so the arithmetic mean is not representative of the data (Figure~\ref{fig:cone}).
+\item \textbf{Lack of invariance.} $d_E(\lambda P,\lambda Q)=\lambda\, d_E(P,Q)$, so distances depend on the units and on the gain of the amplifier, and they change if the electrodes are linearly recombined. Variances, on the other hand, behave multiplicatively: going from $1$ to $2\ \mu\text{V}^2$ is the same relative change as going from $10$ to $20\ \mu\text{V}^2$.
+\end{enumerate}
+
+These problems motivate equipping $\mathcal{P}(n)$ with a different Riemannian metric, one that pushes the boundary infinitely far away and that measures changes in relative rather than absolute terms.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.6\linewidth, height=0.52\linewidth,
+  view={25}{14},
+  axis lines=center,
+  xlabel={$\frac{a-c}{2}$}, ylabel={$b$}, zlabel={$\frac{a+c}{2}$},
+  xmin=-1.4, xmax=1.4, ymin=-1.5, ymax=1.5, zmin=0, zmax=1.45,
+  ticks=none, clip=false,
+  legend style={font=\footnotesize, at={(1.0,1.0)}, anchor=north west, draw=none, fill=none},
+]
+% boundary of the cone, (a+c)/2 = sqrt(((a-c)/2)^2 + b^2)
+\addplot3[surf, shader=interp, colormap={gr}{gray(0cm)=(0.55); gray(1cm)=(0.92)},
+  opacity=0.35, domain=0:1.3, y domain=0:360, samples=12, samples y=48, forget plot]
+  ({x*cos(y)},{x*sin(y)},{x});
+% Euclidean segment and its extension outside the cone
+\addplot3[thick, red!75!black] coordinates {(0,0.95,1) (0,-0.95,1)};
+\addlegendentry{Euclidean segment}
+\addplot3[thick, red!75!black, dashed, forget plot] coordinates {(0,0.95,1) (0,1.25,1)};
+\addplot3[thick, red!75!black, dashed, forget plot] coordinates {(0,-0.95,1) (0,-1.25,1)};
+% affine-invariant geodesic
+\addplot3[very thick, blue!70!black, smooth] coordinates {(0,0.9500,1.0000) (0,0.7818,0.8418) (0,0.6399,0.7120) (0,0.5195,0.6061) (0,0.4166,0.5206) (0,0.3277,0.4526) (0,0.2498,0.3999) (0,0.1804,0.3606) (0,0.1170,0.3334) (0,0.0575,0.3175) (0,0.0000,0.3122) (0,-0.0575,0.3175) (0,-0.1170,0.3334) (0,-0.1804,0.3606) (0,-0.2498,0.3999) (0,-0.3277,0.4526) (0,-0.4166,0.5206) (0,-0.5195,0.6061) (0,-0.6399,0.7120) (0,-0.7818,0.8418) (0,-0.9500,1.0000)};
+\addlegendentry{Affine-invariant geodesic}
+\addplot3[only marks, mark=*, mark size=1.8pt, forget plot] coordinates {(0,0.95,1) (0,-0.95,1)};
+\addplot3[only marks, mark=square*, mark size=1.8pt, red!75!black, forget plot] coordinates {(0,0,1)};
+\addplot3[only marks, mark=triangle*, mark size=2.3pt, blue!70!black, forget plot] coordinates {(0,0,0.3122)};
+\node[font=\footnotesize, anchor=south] at (axis cs:0,0.95,1.02) {$P_1$};
+\node[font=\footnotesize, anchor=south] at (axis cs:0,-0.95,1.02) {$P_2$};
+\node[font=\footnotesize, anchor=south] at (axis cs:0,0,1.02) {$I$};
+\end{axis}
+\end{tikzpicture}
+\caption{The cone $\mathcal{P}(2)$. A matrix $P=\left(\begin{smallmatrix}a&b\\b&c\end{smallmatrix}\right)$ is drawn at the point $\big(\frac{a-c}{2},b,\frac{a+c}{2}\big)$, so that the condition $ac-b^2>0$ becomes $\frac{a+c}{2}>\sqrt{\big(\frac{a-c}{2}\big)^2+b^2}$, the interior of a circular cone whose surface contains the singular matrices. For the matrices $P_1$ and $P_2$ of Section~\ref{subsec:why-not-euclidean}, the midpoint of the Euclidean segment is the identity $I$ (square), with a determinant ten times larger than those of $P_1$ and $P_2$, and the segment leaves the cone if it is extended (dashed). The affine-invariant geodesic (Section~\ref{subsec:metrics}) bends towards the vertex, and its midpoint $0.312\,I$ (triangle) keeps the determinant $0.0975$.}
+\label{fig:cone}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{Riemannian metrics on $\mathcal{P}(n)$}\label{subsec:metrics}
+
+Recall that a Riemannian metric $g$ on a manifold $M$ assigns to each point $p$ an inner product $g|_p$ on $T_pM$, varying differentiably with $p$. It allows measuring the length of tangent vectors, $\|X_p\|_g=\sqrt{g|_p(X_p,X_p)}$, and the length of a curve $\gamma:[a,b]\to M$,
+\begin{equation}\label{eq:length}
+\ell(\gamma)=\int_a^b\|\gamma'(t)\|_g\,dt .
+\end{equation}
+On $\mathcal{P}(n)$, the Euclidean choice of Section~\ref{subsec:why-not-euclidean} corresponds to the metric $g^E|_P(X_P,Y_P)=\operatorname{tr}(X_PY_P)$, which is the same at every point. Two better alternatives are presented below. Throughout the text, the word \emph{metric} refers to the Riemannian metric $g$, and \emph{distance} to the function $d$ that it induces on the manifold.
+
+\paragraph{The scalar case.} For $n=1$ the problems above disappear if the length of a tangent vector $u\in T_p\mathbb{R}_+\cong\mathbb{R}$ at the point $p\in\mathbb{R}_+$ is measured relative to $p$, that is, with the metric
+\begin{equation}\label{eq:metric-1d}
+g=\frac{1}{x^2}\,dx^2,\qquad g|_p(u,v)=\frac{uv}{p^2},
+\end{equation}
+whose matrix in the global chart $x$ is $G=(1/x^2)$. A variation of $0.1$ is thus large when the variance is $p=0.2$ and negligible when $p=100$. With this metric, the length of a curve $\gamma:[a,b]\to\mathbb{R}_+$ from $p$ to $q$ is
+\[
+\ell(\gamma)=\int_a^b\frac{|\gamma'(t)|}{\gamma(t)}\,dt\ \geq\ \left|\int_a^b\big(\log\gamma(t)\big)'\,dt\right|=|\log q-\log p|,
+\]
+with equality for any monotone curve, so the distance between $p$ and $q$ is
+\begin{equation}\label{eq:dist-1d}
+d(p,q)=\left|\log\frac{q}{p}\right|.
+\end{equation}
+Now $d(1,0.01)=\log 100\approx4.61$ is much larger than $d(1,2)=\log 2\approx0.69$, the distance to $0$ is infinite, and $d(\lambda p,\lambda q)=d(p,q)$ and $d(p^{-1},q^{-1})=d(p,q)$. The factor $1/x^2$ plays the same role as in the hyperbolic metric $\frac{1}{y^2}dx^2+\frac{1}{y^2}dy^2$ of the half-plane $\mathbb{H}^2$: points close to the boundary are very far from each other.
+
+\paragraph{The affine-invariant metric.} The natural generalisation of \eqref{eq:metric-1d} to matrices is
+\begin{equation}\label{eq:airm-metric}
+g^{AI}|_P(X_P,Y_P)=\operatorname{tr}\big(P^{-1}X_P\,P^{-1}Y_P\big),\qquad X_P,Y_P\in T_P\mathcal{P}(n),
+\end{equation}
+called the \emph{affine-invariant} metric (hence the superscript AI), which is also, up to a factor $1/2$, the Fisher--Rao metric of zero-mean Gaussian distributions \citep{bhatia2007, barachant2012}. For $n=1$ it is exactly \eqref{eq:metric-1d}, and at $P=I$ it coincides with the Frobenius inner product. It is a Riemannian metric: it depends differentiably on $P$, it is symmetric because $\operatorname{tr}(AB)=\operatorname{tr}(BA)$, and it is positive definite because, writing $\tilde X=P^{-1/2}X_PP^{-1/2}$,
+\begin{equation}\label{eq:airm-norm}
+\|X_P\|_g^2=\operatorname{tr}\big(P^{-1/2}X_PP^{-1/2}\,P^{-1/2}X_PP^{-1/2}\big)=\|\tilde X\|_F^2>0\quad\text{if } X_P\neq0 .
+\end{equation}
+Equation \eqref{eq:airm-norm} gives the intuition behind the metric: before measuring a variation $X_P$ of the covariance, it is \emph{whitened} by the current covariance $P$ (that is, transformed into $P^{-1/2}X_PP^{-1/2}$; the name comes from the fact that $P^{-1/2}$ turns a signal of covariance $P$ into one of covariance $I$, called \emph{white}), so variations are measured relative to the size of $P$ in each direction.
+
+The key property of this metric, and the reason for its name, is that it does not change under linear transformations of the signals.
+
+\begin{proposition}\label{prop:isometries}
+For every invertible matrix $W\in GL(n)$, the congruence $\Gamma_W:\mathcal{P}(n)\to\mathcal{P}(n)$, $\Gamma_W(P)=WPW^t$, is an isometry of $(\mathcal{P}(n),g^{AI})$. The inversion $\iota(P)=P^{-1}$ is also an isometry.
+\end{proposition}
+
+\begin{proof}
+$\Gamma_W$ is an isomorphism with inverse $\Gamma_{W^{-1}}$, and it is the restriction of a linear map, so $d\Gamma_W|_P(X_P)=WX_PW^t$. By the definition of pullback,
+\[
+\begin{aligned}
+(\Gamma_W^*g^{AI})|_P(X_P,Y_P)
+&=g^{AI}|_{WPW^t}\big(WX_PW^t,\,WY_PW^t\big)\\
+&=\operatorname{tr}\big((WPW^t)^{-1}WX_PW^t\,(WPW^t)^{-1}WY_PW^t\big)\\
+&=\operatorname{tr}\big((W^t)^{-1}P^{-1}X_PP^{-1}Y_PW^t\big),
+\end{aligned}
+\]
+which equals $g^{AI}|_P(X_P,Y_P)$ by the cyclic property of the trace. Hence $\Gamma_W^*g^{AI}=g^{AI}$. For the inversion, differentiating $PP^{-1}=I$ gives $d\iota|_P(X_P)=-P^{-1}X_PP^{-1}$, and
+\[
+(\iota^*g^{AI})|_P(X_P,Y_P)=\operatorname{tr}\big(P\,P^{-1}X_PP^{-1}\,P\,P^{-1}Y_PP^{-1}\big)=\operatorname{tr}\big(X_PP^{-1}Y_PP^{-1}\big)=g^{AI}|_P(X_P,Y_P).
+\qedhere
+\]
+\end{proof}
+
+This invariance has a direct physical meaning. Each electrode records a linear mixture of the activity of many cortical sources, $\bar z_t=A\bar s_t$, so the covariance of the electrodes is $P_z=AP_sA^t=\Gamma_A(P_s)$. By Proposition~\ref{prop:isometries}, if $A$ is invertible, distances between covariances of electrodes are the same as distances between covariances of sources: the geometry does not depend on the unknown mixing, nor on the units or on the gain of each channel (diagonal $W$) \citep{congedo2017}.
+
+\paragraph{Distance and geodesics.} As in any Riemannian manifold, the metric induces a distance by taking the shortest curve between two points:
+\begin{equation}\label{eq:riem-dist}
+d(P,Q)=\inf\big\{\ell(\gamma)\mid \gamma:[0,1]\to\mathcal{P}(n)\text{ differentiable},\ \gamma(0)=P,\ \gamma(1)=Q\big\}.
+\end{equation}
+It satisfies the triangle inequality because joining a curve from $P$ to $R$ with one from $R$ to $Q$ gives a curve from $P$ to $Q$. A curve that attains this infimum is called a (minimising) \emph{geodesic}: it is the analogue of a straight segment, the shortest path within the manifold. Since isometries preserve the length \eqref{eq:length} of every curve, they also preserve distances and send geodesics to geodesics. For the affine-invariant metric, both objects have closed forms.
+
+\begin{theorem}[{\citealp[Thm.~6.1.6]{bhatia2007}}]\label{thm:geodesic}
+For any $P,Q\in\mathcal{P}(n)$ there is a unique geodesic of $(\mathcal{P}(n),g^{AI})$ joining them, given by
+\begin{equation}\label{eq:geodesic}
+\gamma(t)=P^{1/2}\big(P^{-1/2}QP^{-1/2}\big)^{t}P^{1/2},\qquad t\in[0,1],
+\end{equation}
+and the affine-invariant distance is
+\begin{equation}\label{eq:airm-dist}
+d_{AI}(P,Q)=\big\|\log\big(P^{-1/2}QP^{-1/2}\big)\big\|_F=\Big(\sum_{i=1}^n\log^2\lambda_i\Big)^{1/2},
+\end{equation}
+where $\lambda_1,\dots,\lambda_n>0$ are the eigenvalues of $P^{-1}Q$.
+\end{theorem}
+
+In \eqref{eq:geodesic} the exponent $t$ is a real power defined by \eqref{eq:matrix-function}, not a transpose. The idea of the proof follows the scalar case. When $P=I$ and $Q$ is diagonal, the problem splits into $n$ independent copies of \eqref{eq:dist-1d}, one per eigenvalue, the geodesic is $\gamma(t)=Q^t=\exp(t\log Q)$ and the distance is $\|\log Q\|_F$; the same holds whenever $P$ and $Q$ commute. For general $P$ and $Q$, the isometry $\Gamma_{P^{-1/2}}$ sends $P$ to $I$ and $Q$ to $P^{-1/2}QP^{-1/2}$; the geodesic between these two points is $t\mapsto(P^{-1/2}QP^{-1/2})^t$, and going back with the isometry $\Gamma_{P^{1/2}}$ gives \eqref{eq:geodesic}. The eigenvalues of $P^{-1/2}QP^{-1/2}$ and of $P^{-1}Q$ coincide because the two matrices are similar.
+
+Formula \eqref{eq:airm-dist} reduces to \eqref{eq:dist-1d} for $n=1$, and it inherits all its good properties:
+\[
+d_{AI}\big(\Gamma_W(P),\Gamma_W(Q)\big)=d_{AI}(P,Q)\quad\forall\,W\in GL(n),\qquad d_{AI}(P^{-1},Q^{-1})=d_{AI}(P,Q),
+\]
+and $d_{AI}(P,Q)\to\infty$ when an eigenvalue of $Q$ tends to $0$ or to $\infty$, so singular matrices are infinitely far away and geodesics never leave the cone. In the example of Section~\ref{subsec:why-not-euclidean}, $P_1$ and $P_2$ commute and the eigenvalues of $P_1^{-1}P_2$ are $1/39$ and $39$, so $d_{AI}(P_1,P_2)=\sqrt2\log39\approx5.18$, and the midpoint of the geodesic is $\gamma(1/2)=\sqrt{0.0975}\,I\approx0.312\,I$, whose determinant is again $0.0975$ (Figure~\ref{fig:cone}).
+
+\paragraph{The log-Euclidean metric.} Computing \eqref{eq:airm-dist} requires an eigendecomposition for every pair of matrices. A cheaper alternative uses the chart $\log$ of Section~\ref{subsec:spd-manifold}: it consists in sending the matrices to the flat space $\mathcal{S}(n)$ and measuring there with the Frobenius inner product $g^E$. This is the pullback metric
+\begin{equation}\label{eq:lem}
+g^{LE}=\log^*g^E,\qquad g^{LE}|_P(X_P,Y_P)=\operatorname{tr}\big(d\log|_P(X_P)\;d\log|_P(Y_P)\big),
+\end{equation}
+which is a Riemannian metric because $\log$ is an isomorphism. By construction, $\log:(\mathcal{P}(n),g^{LE})\to(\mathcal{S}(n),g^E)$ is an isometry, so $(\mathcal{P}(n),g^{LE})$ is isometric to a Euclidean space and everything can be computed there \citep{arsigny2007}: geodesics are images of straight segments, $\gamma(t)=\exp\big((1-t)\log P+t\log Q\big)$, and the distance is
+\begin{equation}\label{eq:lem-dist}
+d_{LE}(P,Q)=\|\log P-\log Q\|_F .
+\end{equation}
+The log-Euclidean metric also keeps singular matrices infinitely far away and is invariant under inversion, scaling ($\log(\lambda P)=\log\lambda\, I+\log P$) and orthogonal changes of basis ($W$ orthogonal), but not under a general congruence $\Gamma_W$. For $n=1$, and more generally when $P$ and $Q$ commute, $d_{LE}=d_{AI}$; in general $d_{LE}(P,Q)\leq d_{AI}(P,Q)$ \citep[Thm.~6.1.4]{bhatia2007}. Its advantage is computational: each matrix needs a single logarithm, after which all operations are Euclidean. This is the idea behind the LogEig layer of SPDNet (Section~\ref{sec:spd_networks}).
+
+% ---------------------------------------------------------------------
+\subsection{Exponential and logarithm maps}\label{subsec:exp-log}
+
+Many tools of machine learning (linear classifiers, LDA, the layers of a standard neural network) need a vector space. The manifold $\mathcal{P}(n)$ is not one, but each of its tangent spaces is, and with $g|_P$ it is even a Euclidean space. The exponential and logarithm maps are the bridge between the manifold and the tangent space at a point.
+
+\begin{definition}
+Let $P\in\mathcal{P}(n)$ and $X_P\in T_P\mathcal{P}(n)$, and let $\gamma$ be the geodesic with $\gamma(0)=P$ and $\gamma'(0)=X_P$. The \emph{Riemannian exponential} of $X_P$ at $P$ is $\operatorname{Exp}_P(X_P)=\gamma(1)$. Its inverse is the \emph{Riemannian logarithm} $\operatorname{Log}_P=\operatorname{Exp}_P^{-1}$.
+\end{definition}
+
+Intuitively, $\operatorname{Exp}_P$ \emph{shoots} from $P$ along the geodesic with initial direction and speed given by $X_P$, and stops after unit time; $\operatorname{Log}_P(Q)$ is the initial velocity needed to arrive at $Q$ at time $1$, that is, the tangent vector at $P$ that points towards $Q$ and whose length is the distance between them. For the affine-invariant metric, the geodesic that starts at $P$ with velocity $X_P$ is $\gamma(t)=P^{1/2}\exp\big(tP^{-1/2}X_PP^{-1/2}\big)P^{1/2}$: indeed $\gamma(0)=P$, $\gamma'(0)=P^{1/2}\big(P^{-1/2}X_PP^{-1/2}\big)P^{1/2}=X_P$, and it has the form \eqref{eq:geodesic}. Evaluating at $t=1$ gives
+\begin{align}
+\operatorname{Exp}_P(X_P)&=P^{1/2}\exp\big(P^{-1/2}X_PP^{-1/2}\big)P^{1/2},\label{eq:exp}\\
+\operatorname{Log}_P(Q)&=P^{1/2}\log\big(P^{-1/2}QP^{-1/2}\big)P^{1/2}.\label{eq:log}
+\end{align}
+The scheme is always the same: move $P$ to the identity with the isometry $\Gamma_{P^{-1/2}}$, apply the matrix $\exp$ or $\log$ there, and move back with $\Gamma_{P^{1/2}}$. For $n=1$, $\operatorname{Exp}_p(x)=p\,e^{x/p}$ and $\operatorname{Log}_p(q)=p\log(q/p)$. These maps have the following properties (Figure~\ref{fig:exp-log}).
+
+\begin{enumerate}
+\item \textbf{They are global charts.} Since $\exp:\mathcal{S}(n)\to\mathcal{P}(n)$ and $\Gamma_{P^{\pm1/2}}$ are bijective, the map $\operatorname{Exp}_P$ is a bijection from the whole tangent space $T_P\mathcal{P}(n)$ onto $\mathcal{P}(n)$. Thus $(\mathcal{P}(n),\operatorname{Log}_P)$ is a global chart centred at $P$ ($\operatorname{Log}_P(P)=0$) with values in $T_P\mathcal{P}(n)\cong\mathbb{R}^m$, and $\operatorname{Exp}_P$ is its parametrisation. This is not true on every manifold (on the sphere $S^2$, for instance, the exponential is not injective), and here it is a consequence of the fact that $\mathcal{P}(n)$ has no boundary at finite distance and non-positive curvature \citep{barachant2012}.
+\item \textbf{They preserve distances to the centre.} From \eqref{eq:airm-norm}, \eqref{eq:log} and \eqref{eq:airm-dist},
+\begin{equation}\label{eq:dist-log}
+\|\operatorname{Log}_P(Q)\|_g=\big\|\log\big(P^{-1/2}QP^{-1/2}\big)\big\|_F=d_{AI}(P,Q).
+\end{equation}
+Distances between two other points are only approximately preserved: $d_{AI}(Q_1,Q_2)\approx\|\operatorname{Log}_P(Q_1)-\operatorname{Log}_P(Q_2)\|_g$, with a good approximation when $Q_1$ and $Q_2$ are close to $P$.
+\item \textbf{At the identity, they are the matrix exponential and logarithm.} $\operatorname{Exp}_I=\exp$ and $\operatorname{Log}_I=\log$. The log-Euclidean framework can therefore be seen as working always in the tangent space at $I$, whereas the affine-invariant one allows choosing the most convenient point.
+\end{enumerate}
+
+To feed a tangent vector to a standard classifier, it has to be written as a vector of $\mathbb{R}^m$ in such a way that the Euclidean norm of $\mathbb{R}^m$ matches $\|\cdot\|_g$. This is done by whitening, $\tilde X=P^{-1/2}X_PP^{-1/2}$, which by \eqref{eq:airm-norm} turns $\|X_P\|_g$ into $\|\tilde X\|_F$, and then keeping the upper triangular part with weight $\sqrt2$ outside the diagonal, $\operatorname{vec}(\tilde X)=(\tilde X_{11},\sqrt2\tilde X_{12},\dots,\sqrt2\tilde X_{1n},\tilde X_{22},\dots,\tilde X_{nn})$, so that $\|\operatorname{vec}(\tilde X)\|_2=\|\tilde X\|_F$. For $X_P=\operatorname{Log}_P(Q)$ the whole process gives
+\begin{equation}\label{eq:ts-vector}
+\bar s=\operatorname{vec}\big(\log(P^{-1/2}QP^{-1/2})\big)\in\mathbb{R}^m,\qquad\|\bar s\|_2=d_{AI}(P,Q),
+\end{equation}
+which is the tangent space mapping of \citet{barachant2012}, used in Section~\ref{sec:classical}. Property 2 explains why the reference point $P$ should be in the middle of the data: this is the role of the Fréchet mean.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=1.55, >=Stealth]
+% manifold (a curved sheet seen from the side)
+\draw[thick, fill=gray!10] (-3.6,-1.0) .. controls (-2.2,-0.1) and (-1.0,0.05) .. (-0.3,0.05)
+  .. controls (1.0,0.05) and (2.4,-0.5) .. (3.6,-1.4)
+  .. controls (3.3,-2.0) and (3.1,-2.6) .. (3.0,-3.1)
+  .. controls (1.0,-2.6) and (-1.6,-2.6) .. (-3.4,-3.0)
+  .. controls (-3.5,-2.3) and (-3.6,-1.6) .. (-3.6,-1.0);
+\node at (-2.75,-2.5) {$\mathcal{P}(n)$};
+% tangent plane at P
+\filldraw[fill=blue!6, fill opacity=0.85, draw=blue!50!black] (-3.0,-0.4) -- (2.3,-0.4) -- (3.1,0.5) -- (-2.2,0.5) -- cycle;
+\node[blue!50!black, anchor=west] at (-2.6,0.0) {$T_P\mathcal{P}(n)$};
+% points
+\coordinate (P) at (-0.3,0.05);
+\coordinate (V) at (2.0,0.12);
+\coordinate (Q) at (1.6,-2.0);
+% geodesic on the manifold
+\draw[very thick, red!70!black] (P) .. controls (0.6,-0.25) and (1.3,-0.9) .. (Q);
+\node[red!70!black, anchor=east] at (0.8,-1.05) {geodesic};
+% tangent vector
+\draw[->, very thick, blue!60!black] (P) -- (V);
+\node[blue!60!black, anchor=south] at (0.85,0.13) {$X_P=\operatorname{Log}_P(Q)$};
+\fill (P) circle (1.3pt) node[below left] {$P$};
+\fill (Q) circle (1.3pt) node[below] {$Q$};
+% Exp and Log
+\draw[->, dashed, thick] (2.15,0.02) .. controls (3.1,-0.7) and (2.6,-1.6) .. (1.78,-1.97);
+\node[anchor=west] at (2.9,-0.5) {$\operatorname{Exp}_P$};
+\draw[->, dashed, thick] (1.62,-1.82) .. controls (1.85,-1.1) and (1.95,-0.5) .. (1.97,-0.02);
+\node[anchor=east] at (1.85,-0.6) {$\operatorname{Log}_P$};
+\end{tikzpicture}
+\caption{Schematic view of the exponential and logarithm maps. $\operatorname{Log}_P$ sends $Q$ to the tangent vector at $P$ that points along the geodesic towards $Q$, with length $d(P,Q)$; $\operatorname{Exp}_P$ follows the geodesic with initial velocity $X_P$ during unit time and returns to the manifold.}
+\label{fig:exp-log}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{The Fréchet mean}\label{subsec:frechet}
+
+Both Riemannian classifiers need a notion of mean: MDM represents each class by the mean of its covariance matrices, and the tangent space mapping needs a central point of the data. In $\mathbb{R}^n$, the arithmetic mean $\bar x=\frac1K\sum_k\bar x_k$ is the unique point that minimises the sum of squared distances to the data, since the derivative of $\sum_k\|\bar x-\bar x_k\|^2$ is $2\sum_k(\bar x-\bar x_k)$, which vanishes only at $\bar x$. Fréchet's idea is to take this property as the definition of the mean, because it only requires a distance.
+
+\begin{definition}
+Let $(\mathcal{X},d)$ be a metric space and let $x_1,\dots,x_K\in\mathcal{X}$. A \emph{Fréchet mean} of these points is any minimiser of the dispersion
+\begin{equation}\label{eq:frechet}
+\sigma^2(x)=\frac1K\sum_{k=1}^K d^2(x,x_k).
+\end{equation}
+\end{definition}
+
+The mean thus depends on the chosen distance. For $n=1$, the Euclidean distance gives the arithmetic mean, whereas with \eqref{eq:dist-1d} one has to minimise $\frac1K\sum_k(\log x-\log c_k)^2$, whose minimum is attained when $\log x=\frac1K\sum_k\log c_k$, that is, at the \emph{geometric mean} $x=(c_1\cdots c_K)^{1/K}$. For matrices:
+
+\begin{itemize}
+\item With the \textbf{Euclidean} distance, the Fréchet mean is the arithmetic mean $\frac1K\sum_kP_k$, which suffers from the swelling effect.
+\item With the \textbf{log-Euclidean} distance, the problem is Euclidean in the chart $\log$, and the mean has the closed form $\exp\big(\frac1K\sum_k\log P_k\big)$.
+\item With the \textbf{affine-invariant} distance, the mean (called Riemannian, geometric or Karcher mean) is described by the following result.
+\end{itemize}
+
+\begin{theorem}[{\citealp[Sec.~6.3]{bhatia2007}; \citealp{barachant2012}}]\label{thm:frechet}
+For any $P_1,\dots,P_K\in\mathcal{P}(n)$, the dispersion \eqref{eq:frechet} with $d=d_{AI}$ has a unique minimiser $\bar P\in\mathcal{P}(n)$. It is characterised as the unique solution of
+\begin{equation}\label{eq:karcher-condition}
+\sum_{k=1}^K\operatorname{Log}_{\bar P}(P_k)=0 .
+\end{equation}
+\end{theorem}
+
+Equation \eqref{eq:karcher-condition} is the exact analogue of $\sum_k(\bar x_k-\bar x)=0$: seen from the mean, the tangent vectors pointing to the data cancel out, so $\bar P$ is the \emph{centre of mass} of the data. Existence and uniqueness rely, again, on the absence of a boundary at finite distance and on the non-positive curvature of $\mathcal{P}(n)$; on a sphere, by contrast, two antipodal points have infinitely many Fréchet means \citep{congedo2017}. For $K=2$ the mean is the midpoint of the geodesic \eqref{eq:geodesic}, $\bar P=P_1^{1/2}(P_1^{-1/2}P_2P_1^{-1/2})^{1/2}P_1^{1/2}$, but for $K>2$ there is no closed form in general.
+
+The affine-invariant mean inherits the invariances of the distance: $\overline{\Gamma_W(P_k)}=\Gamma_W(\bar P)$ for every $W\in GL(n)$, and the mean of the inverses is the inverse of the mean. Moreover, it does not suffer from the swelling effect, because
+\begin{equation}\label{eq:det}
+\det\bar P=\Big(\prod_{k=1}^K\det P_k\Big)^{1/K}.
+\end{equation}
+To see it, apply $\Gamma_{\bar P^{-1/2}}$ to \eqref{eq:karcher-condition}, which gives $\sum_k\log\big(\bar P^{-1/2}P_k\bar P^{-1/2}\big)=0$, and take the trace using $\operatorname{tr}(\log A)=\log\det A$: then $\sum_k\big(\log\det P_k-\log\det\bar P\big)=0$, which is \eqref{eq:det}. In the example of Figure~\ref{fig:cone}, $\bar P=0.312\,I$ and $\det\bar P=0.0975$, the same as $\det P_1$ and $\det P_2$.
+
+\paragraph{Computation.} Since there is no closed form, $\bar P$ is computed iteratively by gradient descent on $\sigma^2$. The gradient of $\sigma^2$ with respect to $g^{AI}$ (the natural gradient $\nabla_g|_P\sigma^2=G^{-1}\nabla|_P\sigma^2$, with $G$ the matrix of the metric) is $\nabla_g|_P\sigma^2=-\frac2K\sum_k\operatorname{Log}_P(P_k)$. In the course's algorithm, each step is taken in the coordinates of a chart around the current point and then brought back to the manifold with its parametrisation. Here the natural choice is the chart $\operatorname{Log}_P$ centred at the current iterate, whose parametrisation is $\operatorname{Exp}_P$, and since this chart is global it never needs to be changed. With a learning rate of $1/2$, this gives the classical iteration \citep{barachant2012, congedo2017}:
+
+\begin{center}
+\fbox{\begin{minipage}{0.88\linewidth}
+\textsc{FréchetMean}$(P_1,\dots,P_K\in\mathcal{P}(n),\ \varepsilon>0)\longrightarrow\bar P$
+\begin{enumerate}
+\setlength\itemsep{0pt}
+\item $P\leftarrow\frac1K\sum_kP_k$ \hfill (initialisation, e.g.\ arithmetic or log-Euclidean mean)
+\item \textbf{repeat}
+\item \quad $S\leftarrow\frac1K\sum_{k=1}^K\operatorname{Log}_P(P_k)$ \hfill (step in the chart $\operatorname{Log}_P$, $=-\frac12\nabla_g|_P\sigma^2$)
+\item \quad $P\leftarrow\operatorname{Exp}_P(S)$ \hfill (back to the manifold)
+\item \textbf{until} $\|S\|_g<\varepsilon$
+\item \textbf{return} $\bar P=P$
+\end{enumerate}
+\end{minipage}}
+\end{center}
+
+At a fixed point $S=0$, which is exactly condition \eqref{eq:karcher-condition}. In practice the algorithm converges in a few iterations.
+
+% ---------------------------------------------------------------------
+\subsection{Summary}\label{subsec:summary}
+
+Table~\ref{tab:metrics} summarises the three geometries. The affine-invariant one is the most faithful to the nature of covariance matrices, since it is invariant under any linear mixing of the electrodes, while the log-Euclidean one keeps most of its advantages at a lower computational cost. These tools are the basis of the methods compared in this work: MDM classifies a trial by its affine-invariant distance \eqref{eq:airm-dist} to the Fréchet mean of each class; the tangent space classifier maps every trial with \eqref{eq:ts-vector} at the Fréchet mean of the training set and applies a logistic regression there; and SPDNet combines layers of the form $W^tPW$, which keep the matrices in $\mathcal{P}(\cdot)$, with a final logarithm that sends them to a flat space where a standard classifier can be used. In the rest of the report, which follows the notation of the SPDNet literature, $\mathcal{P}(n)$ and $\mathcal{S}(n)$ are written $\mathcal{S}^{++}_n$ and $\mathcal{S}_n$, transposes are written $A^\top$, and the affine-invariant distance \eqref{eq:airm-dist} is written $\delta$.
+
+\begin{table}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & Euclidean & Log-Euclidean & Affine-invariant \\
+\midrule
+$g|_P(X_P,Y_P)$ & $\operatorname{tr}(X_PY_P)$ & $\operatorname{tr}\big(d\log|_P(X_P)\,d\log|_P(Y_P)\big)$ & $\operatorname{tr}(P^{-1}X_PP^{-1}Y_P)$\\
+$d(P,Q)$ & $\|P-Q\|_F$ & $\|\log P-\log Q\|_F$ & $\|\log(P^{-1/2}QP^{-1/2})\|_F$\\
+Geodesic & $(1-t)P+tQ$ & $\exp\big((1-t)\log P+t\log Q\big)$ & $P^{1/2}(P^{-1/2}QP^{-1/2})^tP^{1/2}$\\
+Fréchet mean & $\frac1K\sum_kP_k$ & $\exp\big(\frac1K\sum_k\log P_k\big)$ & iterative, \eqref{eq:karcher-condition}\\
+Singular matrices & finite distance & infinite distance & infinite distance\\
+Invariance & orthogonal $W$ & orthogonal $W$, scaling, inversion & any $W\in GL(n)$, inversion\\
+Swelling effect & yes & no & no\\
+Cost & lowest & one $\log$ per matrix & eigendecomposition per pair\\
+\bottomrule
+\end{tabular}
+\caption{Comparison of the three geometries on $\mathcal{P}(n)$.}
+\label{tab:metrics}
+\end{table}
