@@ -40,7 +40,7 @@
 \maketitle
 
 \begin{abstract}
-\pending{To be written at the end.}
+The electroencephalogram (EEG) recorded while a person imagines a movement can be summarised, trial by trial, by its spatial covariance matrix, which lies on the curved manifold of symmetric positive definite (SPD) matrices. This work studies whether respecting the Riemannian geometry of this manifold improves the decoding of four-class motor imagery on dataset 2a of the BCI Competition IV, training on one session and testing on another recorded on a different day. Under the same data and protocol, we compare a Euclidean baseline (CSP+LDA), two classical Riemannian classifiers (minimum distance to the mean and tangent space with logistic regression) and SPDNet, a neural network whose layers keep the matrices on the manifold. The tangent space classifier is the best single-band method (71.4\,\% accuracy, $\kappa = 0.62$, with session re-centring), and SPDNet comes close (69.6\,\%, 70.6\,\% with an ensemble of 5 networks) without outperforming it. The largest and most consistent gain, 4--5 points for every method, comes from re-centring each session with its own Riemannian mean, an unsupervised correction that follows from the affine invariance of the metric. An ablation shows that keeping the weights of SPDNet on the Stiefel manifold halves the variability of training across seeds.
 \end{abstract}
 
 \tableofcontents
